@@ -4,6 +4,13 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+> **Precedence:** the rules in this file win over any generic stack skill
+> (`angular-developer`, `angular-architect`, `typescript-pro`, …). Where a skill
+> suggests NgRx or RxJS state, NgModules, `HttpClient` in a page, or an untyped
+> response, this file is right and the skill is not. Work that changes the
+> domain or the API contract across repos follows the `orquestador-ddd` skill
+> in the specs store.
+
 ## Commands
 
 ```bash
@@ -13,7 +20,7 @@ npm run build:prod  # production AOT build → www/
 npm test            # Karma/Jasmine watch mode
 npm run test:prod   # headless Chrome, single run, with coverage
 npm run test:coverage  # watch mode + coverage
-npm lint            # ESLint via angular-eslint
+npm run lint        # ESLint via angular-eslint
 ```
 
 Run a single spec file:
@@ -139,6 +146,14 @@ API 302-redirects instead of returning JSON). Tokens live in `SecureTokenStorage
 Keychain/Keystore on device, **in-memory on web** — never `localStorage`, which
 is XSS-readable.
 
+**HTTP transport:** requests go through `CapacitorHttp` (native HTTP layer,
+enabled in `capacitor.config.ts`). The photo upload is the exception:
+`CapacitorHttp` serialises bodies as strings and corrupts multipart binaries,
+so `submission/infrastructure/http-submission.repository.ts` sends it with
+`CapacitorWebFetch`. That path **does not go through `authInterceptor`**: any
+route sent this way must handle the 401 → renew → retry cycle itself
+(`renovar-la-sesion-tambien-al-subir` in the specs store).
+
 **Categories** (`/api/v1/categories`):
 - `GET` — bare array, **no** `{data, meta}` wrapper; param `rows` (default 50).
   There is no `page` param on this endpoint.
@@ -201,6 +216,14 @@ truth when this file and the backend disagree. Consult it with:
 ```bash
 openspec list --specs --store gmuseo
 ```
+
+The HTTP contract is `openapi.yaml` at the root of `GMuseo`, generated from the
+backend's annotations. Each context's infrastructure adapter declares DTO
+interfaces one-to-one with it and maps them to the `domain/` models; the domain
+models do not mirror the JSON. These DTOs are written by hand (there is no
+generator), and nothing HTTP is typed `any`. A drift only shows on an installed
+APK, so when the API changes, the DTOs change in the same change — or the debt
+is written down with a date.
 
 ## Native capabilities (Capacitor plugins installed)
 
