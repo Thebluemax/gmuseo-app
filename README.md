@@ -5,8 +5,8 @@
 Mobile client of G-Museo, a graffiti museum: browse the collection by
 category, find a piece in the street, photograph it and share it with its
 coordinates. Angular 21 + Ionic 8 + Capacitor 5; the same bundle runs as an
-Android/iOS app and in the browser. Architecture and API notes for
-contributors live in [CLAUDE.md](CLAUDE.md); what changed and why, in
+Android/iOS app and in the browser. Developer guide: [CLAUDE.md](CLAUDE.md) for rules and structure,
+[docs/](docs/) for architecture, API and domain model; what changed and why, in
 [CHANGELOG.md](CHANGELOG.md).
 
 ```bash
