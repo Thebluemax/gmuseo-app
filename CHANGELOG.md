@@ -9,6 +9,13 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
 ## [Unreleased]
 
 ### Added
+- **Refresh the feed by hand** (`optimizar-rendimiento-list-graffitis-mobile`,
+  2026-12-26). Dragging down on the first artwork asks for the listing again
+  from page 1. The artworks on screen stay, under a spinner, until the response
+  arrives; then they are replaced and the first one is shown. A network or
+  server error, or no answer within 10 seconds, keeps what was loaded and
+  offers a retry. On any other artwork the same drag still goes to the previous
+  one.
 - **Choose the API server from the login screen** (`entornos-autonomos`,
   2026-09-21). The screen shows the server every request goes to and offers
   "Cambiar servidor": an absolute URL, `https` unless the host is one of the

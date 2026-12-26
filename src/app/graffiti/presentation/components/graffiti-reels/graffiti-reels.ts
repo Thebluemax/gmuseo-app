@@ -1,5 +1,5 @@
 import {
-  AfterViewInit, Component, ElementRef, OnDestroy, computed, effect, input, output, signal,
+  AfterViewInit, Component, ElementRef, OnDestroy, computed, effect, input, linkedSignal, output,
   viewChild,
 } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
@@ -14,7 +14,8 @@ interface ReelImage {
 /**
  * The feed: vertical swipe moves between artworks, horizontal swipe moves
  * between the photos of the artwork on screen. The two axes never share a
- * meaning. Dots count `photosCount` as the API states it, not the photos
+ * meaning. Dragging down on the first artwork, where there is nothing above,
+ * asks for a refresh. Dots count `photosCount` as the API states it, not the photos
  * array, and an artwork with no photo keeps its place in the vertical run.
  */
 @Component({
@@ -26,11 +27,17 @@ interface ReelImage {
 export class GraffitiReelsComponent implements AfterViewInit, OnDestroy {
   readonly graffitis = input.required<Graffiti[]>();
 
+  /** Bumped when the list is replaced: back to the first artwork and photo. */
+  readonly revision = input(0);
+
+  /** Fires on a drag down over the first artwork. */
+  readonly pulledAtStart = output<void>();
+
   /** Fires when the artwork on screen is the last one loaded: time to fetch more. */
   readonly reachedEnd = output<void>();
 
-  readonly index = signal(0);
-  readonly imageIndex = signal(0);
+  readonly index = linkedSignal({ source: this.revision, computation: () => 0 });
+  readonly imageIndex = linkedSignal({ source: this.revision, computation: () => 0 });
 
   readonly current = computed(() => this.graffitis()[this.index()] ?? null);
   readonly images = computed<ReelImage[]>(() => {
@@ -78,7 +85,10 @@ export class GraffitiReelsComponent implements AfterViewInit, OnDestroy {
     const threshold = 50;
     if (Math.abs(dy) > Math.abs(dx)) {
       if (dy < -threshold) this.step(this.index, this.graffitis().length, +1, true);
-      else if (dy > threshold) this.step(this.index, this.graffitis().length, -1, true);
+      else if (dy > threshold) {
+        if (this.index() === 0) this.pulledAtStart.emit();
+        else this.step(this.index, this.graffitis().length, -1, true);
+      }
     } else {
       if (dx < -threshold) this.step(this.imageIndex, this.images().length, +1, false);
       else if (dx > threshold) this.step(this.imageIndex, this.images().length, -1, false);

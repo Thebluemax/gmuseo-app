@@ -303,4 +303,66 @@ describe('GraffitiReelsComponent', () => {
       expect(shownImage()).toBe('lg-2.jpg');
     });
   });
+
+  describe('pull to refresh', () => {
+    const other = graffiti({ id: 'a20c46cf-8a12-4a70-9ad1-2f0f6d9c1a53', photos: [photo(7)], photosCount: 1 });
+
+    async function renderWithSpy(items: Graffiti[]): Promise<jasmine.Spy> {
+      await render(items);
+      const pulled = jasmine.createSpy('pulledAtStart');
+      fixture.componentInstance.pulledAtStart.subscribe(pulled);
+      return pulled;
+    }
+
+    it('asks for a refresh when dragging down on the first artwork', async () => {
+      const pulled = await renderWithSpy([graffiti(), other]);
+
+      await swipe(0, 120);
+
+      expect(pulled).toHaveBeenCalledTimes(1);
+      expect(shownImage()).toBe('http://media.test/p1_1900.jpg');
+    });
+
+    it('goes to the previous artwork, without refreshing, anywhere else', async () => {
+      const pulled = await renderWithSpy([graffiti(), other]);
+      await swipe(0, -120);
+
+      await swipe(0, 120);
+
+      expect(fixture.componentInstance.index()).toBe(0);
+      expect(pulled).not.toHaveBeenCalled();
+    });
+
+    it('ignores a short or mostly horizontal drag', async () => {
+      const pulled = await renderWithSpy([graffiti()]);
+
+      await swipe(0, 40);
+      await swipe(150, 100);
+
+      expect(pulled).not.toHaveBeenCalled();
+    });
+
+    it('shows the first artwork after a refresh that shortened the list', async () => {
+      await render([graffiti(), graffiti({ id: 'b' }), other]);
+      await swipe(0, -120);
+      await swipe(0, -120);
+
+      fixture.componentRef.setInput('graffitis', [other]);
+      fixture.componentRef.setInput('revision', 1);
+      await fixture.whenStable();
+
+      expect(fixture.componentInstance.index()).toBe(0);
+      expect(shownImage()).toBe('http://media.test/p7_1900.jpg');
+    });
+
+    it('starts at the first photo after a refresh', async () => {
+      await render([graffiti()]);
+      await swipe(-120, 0);
+
+      fixture.componentRef.setInput('revision', 1);
+      await fixture.whenStable();
+
+      expect(shownImage()).toBe('http://media.test/p1_1900.jpg');
+    });
+  });
 });

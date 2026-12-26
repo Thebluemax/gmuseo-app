@@ -143,4 +143,123 @@ describe('GraffitiFeedService', () => {
 
     expect(feed.loading()).toBeFalse();
   });
+
+  describe('refresh', () => {
+    const fresh = [graffiti('n1'), graffiti('g1')];
+    const ids = () => feed.items().map((g) => g.id);
+
+    /** A request the test settles by hand. */
+    function hold() {
+      let resolve!: (res: PaginatedResponse<Graffiti>) => void;
+      const promise = new Promise<PaginatedResponse<Graffiti>>((r) => (resolve = r));
+      spyOn(loadList, 'execute').and.returnValue(promise);
+      return resolve;
+    }
+
+    beforeEach(async () => {
+      loadList.answers = [page(first, 1, 3), page(second, 2, 3)];
+      await feed.loadFirst();
+      await feed.loadNext();
+      loadList.calls = [];
+    });
+
+    it('asks for the first page and replaces everything loaded with it', async () => {
+      loadList.answers = [page(fresh, 1, 2), page(second, 2, 2)];
+      const before = feed.revision();
+
+      await feed.refresh();
+
+      expect(loadList.calls).toEqual([{ sort: 'latest', page: 1, perPage: GraffitiFeedService.PAGE_SIZE }]);
+      expect(ids()).toEqual(['n1', 'g1']);
+      expect(feed.revision()).toBe(before + 1);
+
+      await feed.loadNext();
+      expect(loadList.calls[1].page).toBe(2);
+    });
+
+    it('keeps the artworks until the response arrives, and launches no other request', async () => {
+      const resolve = hold();
+
+      const pending = feed.refresh();
+      void feed.refresh();
+      void feed.loadNext();
+
+      expect(feed.refreshing()).toBeTrue();
+      expect(ids()).toEqual(['g1', 'g2', 'g3', 'g4']);
+      expect(loadList.execute).toHaveBeenCalledTimes(1);
+
+      resolve(page(fresh, 1, 1));
+      await pending;
+
+      expect(feed.refreshing()).toBeFalse();
+      expect(ids()).toEqual(['n1', 'g1']);
+    });
+
+    it('keeps the artworks when it fails, says so, and can be retried', async () => {
+      loadList.answers = [null, page(fresh, 1, 1)];
+      const before = feed.revision();
+
+      await feed.refresh();
+
+      expect(feed.refreshError()).toBe('No se pudo actualizar el feed.');
+      expect(feed.refreshing()).toBeFalse();
+      expect(ids()).toEqual(['g1', 'g2', 'g3', 'g4']);
+      expect(feed.revision()).toBe(before);
+
+      await feed.refresh();
+
+      expect(feed.refreshError()).toBeNull();
+      expect(ids()).toEqual(['n1', 'g1']);
+    });
+
+    it('gives up after 10 seconds and ignores a response that arrives later', async () => {
+      jasmine.clock().install();
+      try {
+        const resolve = hold();
+        const pending = feed.refresh();
+
+        jasmine.clock().tick(9_999);
+        expect(feed.refreshing()).toBeTrue();
+        jasmine.clock().tick(1);
+        await pending;
+
+        expect(feed.refreshError()).not.toBeNull();
+        expect(feed.refreshing()).toBeFalse();
+
+        resolve(page(fresh, 1, 1));
+        await Promise.resolve();
+        expect(ids()).toEqual(['g1', 'g2', 'g3', 'g4']);
+      } finally {
+        jasmine.clock().uninstall();
+      }
+    });
+
+    it('discards a next page that was in flight when the refresh replaced the list', async () => {
+      let late!: (res: PaginatedResponse<Graffiti>) => void;
+      spyOn(loadList, 'execute').and.returnValues(
+        new Promise<PaginatedResponse<Graffiti>>((r) => (late = r)),
+        Promise.resolve(page(fresh, 1, 3)),
+      );
+      const next = feed.loadNext();
+
+      await feed.refresh();
+      late(page([graffiti('g5')], 3, 3));
+      await next;
+
+      expect(ids()).toEqual(['n1', 'g1']);
+      expect(feed.loading()).toBeFalse();
+    });
+
+    it('asks for the next page skipped during a refresh that then failed', async () => {
+      loadList.answers = [null, page([graffiti('g5')], 3, 3)];
+
+      const pending = feed.refresh();
+      await feed.loadNext();
+      await pending;
+      await new Promise((r) => setTimeout(r));
+
+      expect(loadList.calls.map((c) => c.page)).toEqual([1, 3]);
+      expect(ids()).toEqual(['g1', 'g2', 'g3', 'g4', 'g5']);
+    });
+  });
 });
