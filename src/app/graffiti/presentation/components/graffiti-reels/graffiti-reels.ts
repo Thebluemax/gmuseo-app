@@ -1,10 +1,13 @@
 import {
-  AfterViewInit, Component, ElementRef, OnDestroy, computed, effect, input, output, signal,
+  AfterViewInit, Component, ElementRef, OnDestroy, computed, effect, input, linkedSignal, output,
   viewChild,
 } from '@angular/core';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import type { Graffiti } from '../../../domain/models/graffiti.model';
+
+/** Pointer travel, in CSS pixels, beyond which a gesture is a swipe. */
+const SWIPE_THRESHOLD = 50;
 
 interface ReelImage {
   id: string;
@@ -14,7 +17,8 @@ interface ReelImage {
 /**
  * The feed: vertical swipe moves between artworks, horizontal swipe moves
  * between the photos of the artwork on screen. The two axes never share a
- * meaning. Dots count `photosCount` as the API states it, not the photos
+ * meaning. Dragging down on the first artwork, where there is nothing above,
+ * asks for a refresh. Dots count `photosCount` as the API states it, not the photos
  * array, and an artwork with no photo keeps its place in the vertical run.
  */
 @Component({
@@ -26,11 +30,20 @@ interface ReelImage {
 export class GraffitiReelsComponent implements AfterViewInit, OnDestroy {
   readonly graffitis = input.required<Graffiti[]>();
 
+  /** Bumped when the list is replaced: back to the first artwork and photo. */
+  readonly revision = input(0);
+
+  /** Fires on a drag down over the first artwork. */
+  readonly pulledAtStart = output<void>();
+
+  /** Fires when a swipe changes the artwork on screen. */
+  readonly movedToArtwork = output<void>();
+
   /** Fires when the artwork on screen is the last one loaded: time to fetch more. */
   readonly reachedEnd = output<void>();
 
-  readonly index = signal(0);
-  readonly imageIndex = signal(0);
+  readonly index = linkedSignal({ source: this.revision, computation: () => 0 });
+  readonly imageIndex = linkedSignal({ source: this.revision, computation: () => 0 });
 
   readonly current = computed(() => this.graffitis()[this.index()] ?? null);
   readonly images = computed<ReelImage[]>(() => {
@@ -45,6 +58,8 @@ export class GraffitiReelsComponent implements AfterViewInit, OnDestroy {
   private stage = viewChild.required<ElementRef<HTMLElement>>('stage');
   private startX = 0;
   private startY = 0;
+  /** The last pointer gesture travelled far enough to be a swipe, so its click is not a tap. */
+  private swiped = false;
 
   constructor() {
     effect(() => {
@@ -57,31 +72,52 @@ export class GraffitiReelsComponent implements AfterViewInit, OnDestroy {
     const el = this.stage().nativeElement;
     el.addEventListener('pointerdown', this.onDown);
     el.addEventListener('pointerup', this.onUp);
+    // Capture phase: must run before the link's own click handler navigates.
+    el.addEventListener('click', this.onClick, true);
   }
 
   ngOnDestroy(): void {
     const el = this.stage().nativeElement;
     el.removeEventListener('pointerdown', this.onDown);
     el.removeEventListener('pointerup', this.onUp);
+    el.removeEventListener('click', this.onClick, true);
   }
 
   private onDown = (e: PointerEvent): void => {
     this.startX = e.clientX;
     this.startY = e.clientY;
+    this.swiped = false;
   };
 
   private onUp = (e: PointerEvent): void => {
-    this.onSwipe(e.clientX - this.startX, e.clientY - this.startY);
+    const dx = e.clientX - this.startX;
+    const dy = e.clientY - this.startY;
+    this.swiped = Math.max(Math.abs(dx), Math.abs(dy)) > SWIPE_THRESHOLD;
+    this.onSwipe(dx, dy);
+  };
+
+  /**
+   * A mouse swipe that starts and ends on a link still fires `click`. Keyboard
+   * activation (`detail` 0) has no gesture behind it and always goes through,
+   * even when an earlier swipe ended without a click.
+   */
+  private onClick = (e: MouseEvent): void => {
+    if (!this.swiped || e.detail === 0) return;
+    this.swiped = false;
+    e.preventDefault();
+    e.stopPropagation();
   };
 
   private onSwipe(dx: number, dy: number): void {
-    const threshold = 50;
     if (Math.abs(dy) > Math.abs(dx)) {
-      if (dy < -threshold) this.step(this.index, this.graffitis().length, +1, true);
-      else if (dy > threshold) this.step(this.index, this.graffitis().length, -1, true);
+      if (dy < -SWIPE_THRESHOLD) this.step(this.index, this.graffitis().length, +1, true);
+      else if (dy > SWIPE_THRESHOLD) {
+        if (this.index() === 0) this.pulledAtStart.emit();
+        else this.step(this.index, this.graffitis().length, -1, true);
+      }
     } else {
-      if (dx < -threshold) this.step(this.imageIndex, this.images().length, +1, false);
-      else if (dx > threshold) this.step(this.imageIndex, this.images().length, -1, false);
+      if (dx < -SWIPE_THRESHOLD) this.step(this.imageIndex, this.images().length, +1, false);
+      else if (dx > SWIPE_THRESHOLD) this.step(this.imageIndex, this.images().length, -1, false);
     }
   }
 
@@ -89,6 +125,9 @@ export class GraffitiReelsComponent implements AfterViewInit, OnDestroy {
     const next = target() + dir;
     if (next < 0 || next >= length) return;
     target.set(next);
-    if (resetImage) this.imageIndex.set(0);
+    if (resetImage) {
+      this.imageIndex.set(0);
+      this.movedToArtwork.emit();
+    }
   }
 }
