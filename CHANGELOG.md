@@ -183,3 +183,13 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
   are the single source of truth
 - `src/app/components/` and `src/app/main/` — unrouted pre-DDD views that
   rendered `graffiti.name` and `category.image`, fields the model no longer has
+
+## [0.0.5] - 2026-10-02
+
+### Fixed
+- **Security hardening**: Mitigations to resolve detection as malware by Play Protect:
+  - Removed suspicious `update` package from dependencies (was unused, never imported)
+  - Enabled ProGuard/R8 code minification in Android release builds (code obfuscation)
+  - Disabled app backup in `AndroidManifest.xml` (`android:allowBackup=false`)
+  - Added certificate expiration validation script for release builds
+  - Integrated `npm audit --audit-level=moderate` into CI pipeline
