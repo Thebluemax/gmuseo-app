@@ -25,6 +25,14 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
   developer's machine, and the `lan` build is kept only for the cleartext
   whitelist and the `http` page scheme that live in the Android project.
 
+### Security
+- **Production dependencies patched**: Angular packages moved to 21.2.28,
+  clearing the high and moderate advisories in the shipped dependencies.
+- **CI audit scope**: the pipeline now runs
+  `npm audit --omit=dev --audit-level=high` (previously
+  `npm audit --audit-level=moderate`). Development tooling is no longer audited
+  in CI.
+
 ### Changed
 - **Photo URLs are used as the API publishes them.** `graffiti-api.adapter.ts`
   used to keep only the object path of every `cover` and `files.*` URL and
