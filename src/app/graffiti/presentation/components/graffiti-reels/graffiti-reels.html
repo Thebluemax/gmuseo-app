@@ -12,7 +12,7 @@
   @if (current(); as graffiti) {
     <div class="reels__byline">
       @if (graffiti.artist; as artist) {
-        <a class="reels__artist" [routerLink]="['/tabs/artist', artist.id]">{{ artist.name }}</a>
+        <a class="reels__artist" draggable="false" [routerLink]="['/tabs/artist', artist.id]">{{ artist.name }}</a>
       } @else {
         <!-- Most street art is anonymous. Unknown authorship is the answer, not
              a gap: it is stated plainly and links nowhere. -->

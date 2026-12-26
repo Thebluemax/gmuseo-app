@@ -10,7 +10,8 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
 
 ### Fixed
 - **Swiping the feed with a mouse.** The photo started a native image drag, so
-  no swipe ever finished. It can no longer be dragged.
+  no swipe ever finished. It can no longer be dragged, and neither can the
+  artist link, where a swipe starting on it had the same problem.
 
 ### Added
 - **Refresh the feed by hand** (`optimizar-rendimiento-list-graffitis-mobile`,
@@ -19,7 +20,8 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
   arrives; then they are replaced and the first one is shown. A network or
   server error, or no answer within 10 seconds, keeps what was loaded and
   offers a retry. On any other artwork the same drag still goes to the previous
-  one.
+  one. An empty feed has no artwork to drag, so it offers an "Actualizar"
+  button that does the same.
 - **Choose the API server from the login screen** (`entornos-autonomos`,
   2026-09-21). The screen shows the server every request goes to and offers
   "Cambiar servidor": an absolute URL, `https` unless the host is one of the

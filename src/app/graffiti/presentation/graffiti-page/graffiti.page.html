@@ -51,9 +51,17 @@
     <div class="reels-placeholder">
       <img class="reels-placeholder__img" src="assets/placeholder.svg" alt="" />
       <div class="reels-placeholder__message">
-        <span>{{ feed.error() ?? 'No hay graffitis disponibles.' }}</span>
-        @if (feed.error()) {
+        <span>{{ feed.refreshError() ?? feed.error() ?? 'No hay graffitis disponibles.' }}</span>
+        <!-- No artwork to drag down on, so the refresh needs a button. -->
+        @if (feed.refreshError()) {
+          <ion-button fill="outline" color="light" (click)="onRefresh()">Reintentar</ion-button>
+        } @else if (feed.error()) {
           <ion-button fill="outline" color="light" (click)="onRetry()">Reintentar</ion-button>
+        } @else {
+          <ion-button fill="outline" color="light" [disabled]="feed.refreshing()" (click)="onRefresh()">Actualizar</ion-button>
+        }
+        @if (feed.refreshing()) {
+          <ion-spinner name="crescent" role="status" aria-label="Actualizando" />
         }
       </div>
     </div>

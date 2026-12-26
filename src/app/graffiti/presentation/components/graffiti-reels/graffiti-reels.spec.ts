@@ -185,6 +185,13 @@ describe('GraffitiReelsComponent', () => {
 
       expect(el.querySelector<HTMLImageElement>('img.reels__img')?.draggable).toBeFalse();
     });
+
+    /** Links are draggable by default, with the same effect on a swipe. */
+    it('does not let the artist link be dragged', async () => {
+      await render([graffiti()]);
+
+      expect(el.querySelector<HTMLAnchorElement>('a.reels__artist')?.draggable).toBeFalse();
+    });
   });
 
   describe('end of the loaded page', () => {
