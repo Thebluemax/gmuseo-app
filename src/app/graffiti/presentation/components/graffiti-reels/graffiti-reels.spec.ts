@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 
 import { GraffitiReelsComponent } from './graffiti-reels';
 import { Graffiti, GraffitiPhoto } from '../../../domain/models/graffiti.model';
@@ -191,6 +191,84 @@ describe('GraffitiReelsComponent', () => {
       await render([graffiti()]);
 
       expect(el.querySelector<HTMLAnchorElement>('a.reels__artist')?.draggable).toBeFalse();
+    });
+  });
+
+  describe('clicking the artist link', () => {
+    let navigate: jasmine.Spy;
+
+    beforeEach(async () => {
+      await render([graffiti(), graffiti({ id: 'a20c46cf-8a12-4a70-9ad1-2f0f6d9c1a53' })]);
+      navigate = spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(true);
+    });
+
+    function link(): HTMLAnchorElement {
+      return el.querySelector('a.reels__artist') as HTMLAnchorElement;
+    }
+
+    /** What a browser sends for a press and release on the link; `detail` 1 marks a pointer click. */
+    async function mouse(dx: number, dy: number): Promise<void> {
+      const target = link();
+      const at = (x: number, y: number) => ({ bubbles: true, cancelable: true, clientX: x, clientY: y });
+      target.dispatchEvent(new PointerEvent('pointerdown', at(100, 300)));
+      target.dispatchEvent(new PointerEvent('pointerup', at(100 + dx, 300 + dy)));
+      target.dispatchEvent(new MouseEvent('click', { ...at(100 + dx, 300 + dy), detail: 1 }));
+      await fixture.whenStable();
+    }
+
+    /** Enter on a focused link: a click with no pointer events and `detail` 0. */
+    function pressEnter(): void {
+      link().dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    }
+
+    it('navigates on a plain click', async () => {
+      await mouse(0, 0);
+
+      expect(navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('navigates on a click that wobbles less than a swipe', async () => {
+      await mouse(30, 20);
+
+      expect(navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('changes the photo, without navigating, on a horizontal swipe over the link', async () => {
+      await mouse(-120, 0);
+
+      expect(fixture.componentInstance.imageIndex()).toBe(1);
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('changes the artwork, without navigating, on a vertical swipe over the link', async () => {
+      await mouse(0, -120);
+
+      expect(fixture.componentInstance.index()).toBe(1);
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('navigates on the click that follows a swipe over the link', async () => {
+      await mouse(-120, 0);
+
+      await mouse(0, 0);
+
+      expect(navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('navigates on a click after a swipe that ended without one', async () => {
+      await swipe(-120, 0);
+
+      await mouse(0, 0);
+
+      expect(navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('navigates from the keyboard after a swipe that ended without a click', async () => {
+      await swipe(-120, 0);
+
+      pressEnter();
+
+      expect(navigate).toHaveBeenCalledTimes(1);
     });
   });
 
