@@ -222,4 +222,85 @@ describe('GraffitiReelsComponent', () => {
       expect(el.querySelector('.reels__date')).toBeNull();
     });
   });
+
+  /**
+   * What the DOM can prove about long feeds: how many images and nodes exist,
+   * and where the person stays when the list changes under them. Frame rate
+   * and memory are not measurable here and are not claimed.
+   */
+  describe('long feed', () => {
+    function feed(length: number, from = 0): Graffiti[] {
+      return Array.from({ length }, (_, i) => {
+        const n = from + i;
+        const only: GraffitiPhoto = {
+          id: `photo-${n}`,
+          files: { lg: `lg-${n}.jpg`, md: `md-${n}.jpg`, sm: `sm-${n}.jpg`, thumb: `thumb-${n}.jpg` },
+          createdAt: '2026-05-17T07:03:35.000000Z',
+        };
+        return graffiti({ id: `g-${n}`, photos: [only], photosCount: 1 });
+      });
+    }
+
+    function imageSources(): (string | null)[] {
+      return Array.from(el.querySelectorAll('img'), (img) => img.getAttribute('src'));
+    }
+
+    async function setFeed(items: Graffiti[]): Promise<void> {
+      fixture.componentRef.setInput('graffitis', items);
+      await fixture.whenStable();
+    }
+
+    it('holds a single image, the one on screen, however many artworks are loaded', async () => {
+      await render(feed(500));
+      expect(imageSources()).toEqual(['lg-0.jpg']);
+
+      await swipe(0, -120);
+
+      expect(imageSources()).toEqual(['lg-1.jpg']);
+    });
+
+    it('renders no more elements for 500 artworks than for 2', async () => {
+      await render(feed(2));
+      const small = el.querySelectorAll('*').length;
+
+      await setFeed(feed(500));
+
+      expect(el.querySelectorAll('*').length).toBe(small);
+    });
+
+    it('stays on the same artwork when a page is appended in the middle of a swipe', async () => {
+      await render(feed(10));
+      await swipe(0, -120);
+      const stage = el.querySelector('.reels') as HTMLElement;
+
+      stage.dispatchEvent(new PointerEvent('pointerdown', { clientX: 100, clientY: 300 }));
+      await setFeed([...feed(10), ...feed(10, 10)]);
+      expect(shownImage()).toBe('lg-1.jpg');
+      stage.dispatchEvent(new PointerEvent('pointerup', { clientX: 100, clientY: 180 }));
+      await fixture.whenStable();
+
+      expect(shownImage()).toBe('lg-2.jpg');
+    });
+
+    it('keeps its place when an artwork further down is removed', async () => {
+      const items = feed(5);
+      await render(items);
+      await swipe(0, -120);
+
+      await setFeed(items.filter((g) => g.id !== 'g-3'));
+
+      expect(shownImage()).toBe('lg-1.jpg');
+    });
+
+    /** The position is an index, not an id: removing an earlier entry shifts what is shown. */
+    it('shows the following artwork when one above the current is removed', async () => {
+      const items = feed(5);
+      await render(items);
+      await swipe(0, -120);
+
+      await setFeed(items.slice(1));
+
+      expect(shownImage()).toBe('lg-2.jpg');
+    });
+  });
 });
