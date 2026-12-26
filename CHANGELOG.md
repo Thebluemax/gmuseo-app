@@ -25,6 +25,14 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
   developer's machine, and the `lan` build is kept only for the cleartext
   whitelist and the `http` page scheme that live in the Android project.
 
+### Security
+- **Production dependencies patched**: Angular packages moved to 21.2.28,
+  clearing the high and moderate advisories in the shipped dependencies.
+- **CI audit scope**: the pipeline now runs
+  `npm audit --omit=dev --audit-level=high` (previously
+  `npm audit --audit-level=moderate`). Development tooling is no longer audited
+  in CI.
+
 ### Changed
 - **Photo URLs are used as the API publishes them.** `graffiti-api.adapter.ts`
   used to keep only the object path of every `cover` and `files.*` URL and
@@ -183,3 +191,13 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
   are the single source of truth
 - `src/app/components/` and `src/app/main/` — unrouted pre-DDD views that
   rendered `graffiti.name` and `category.image`, fields the model no longer has
+
+## [0.0.5] - 2026-10-02
+
+### Fixed
+- **Security hardening**: Mitigations to resolve detection as malware by Play Protect:
+  - Removed suspicious `update` package from dependencies (was unused, never imported)
+  - Enabled ProGuard/R8 code minification in Android release builds (code obfuscation)
+  - Disabled app backup in `AndroidManifest.xml` (`android:allowBackup=false`)
+  - Added certificate expiration validation script for release builds
+  - Integrated `npm audit --audit-level=moderate` into CI pipeline
