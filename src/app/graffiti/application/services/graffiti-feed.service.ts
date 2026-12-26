@@ -87,6 +87,11 @@ export class GraffitiFeedService {
     }
   }
 
+  /** The person carried on without retrying: the failed refresh is no longer news. */
+  dismissRefreshError(): void {
+    this.refreshError.set(null);
+  }
+
   private requestPage(page: number) {
     return this.loadList.execute({ sort: 'latest', page, perPage: GraffitiFeedService.PAGE_SIZE });
   }

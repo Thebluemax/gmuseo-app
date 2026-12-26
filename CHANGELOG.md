@@ -8,6 +8,10 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
 
 ## [Unreleased]
 
+### Fixed
+- **Swiping the feed with a mouse.** The photo started a native image drag, so
+  no swipe ever finished. It can no longer be dragged.
+
 ### Added
 - **Refresh the feed by hand** (`optimizar-rendimiento-list-graffitis-mobile`,
   2026-12-26). Dragging down on the first artwork asks for the listing again

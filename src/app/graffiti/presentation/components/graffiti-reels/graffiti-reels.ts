@@ -33,6 +33,9 @@ export class GraffitiReelsComponent implements AfterViewInit, OnDestroy {
   /** Fires on a drag down over the first artwork. */
   readonly pulledAtStart = output<void>();
 
+  /** Fires when a swipe changes the artwork on screen. */
+  readonly movedToArtwork = output<void>();
+
   /** Fires when the artwork on screen is the last one loaded: time to fetch more. */
   readonly reachedEnd = output<void>();
 
@@ -99,6 +102,9 @@ export class GraffitiReelsComponent implements AfterViewInit, OnDestroy {
     const next = target() + dir;
     if (next < 0 || next >= length) return;
     target.set(next);
-    if (resetImage) this.imageIndex.set(0);
+    if (resetImage) {
+      this.imageIndex.set(0);
+      this.movedToArtwork.emit();
+    }
   }
 }

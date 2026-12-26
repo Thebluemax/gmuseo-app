@@ -41,6 +41,10 @@ export class GraffitiPage implements OnInit {
     void this.feed.loadNext();
   }
 
+  onMovedToArtwork(): void {
+    this.feed.dismissRefreshError();
+  }
+
   onRetry(): void {
     void this.feed.retry();
   }

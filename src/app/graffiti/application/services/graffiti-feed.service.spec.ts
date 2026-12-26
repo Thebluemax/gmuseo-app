@@ -212,9 +212,12 @@ describe('GraffitiFeedService', () => {
       expect(ids()).toEqual(['n1', 'g1']);
     });
 
-    it('gives up after 10 seconds and ignores a response that arrives later', async () => {
-      jasmine.clock().install();
-      try {
+    describe('with no answer', () => {
+      // Not inside the test: without the timeout it hangs and never reaches its own cleanup.
+      afterEach(() => jasmine.clock().uninstall());
+
+      it('gives up after 10 seconds and ignores a response that arrives later', async () => {
+        jasmine.clock().install();
         const resolve = hold();
         const pending = feed.refresh();
 
@@ -229,9 +232,7 @@ describe('GraffitiFeedService', () => {
         resolve(page(fresh, 1, 1));
         await Promise.resolve();
         expect(ids()).toEqual(['g1', 'g2', 'g3', 'g4']);
-      } finally {
-        jasmine.clock().uninstall();
-      }
+      });
     });
 
     it('discards a next page that was in flight when the refresh replaced the list', async () => {
@@ -260,6 +261,32 @@ describe('GraffitiFeedService', () => {
 
       expect(loadList.calls.map((c) => c.page)).toEqual([1, 3]);
       expect(ids()).toEqual(['g1', 'g2', 'g3', 'g4', 'g5']);
+    });
+
+    it('keeps the refresh and the next page failures apart', async () => {
+      loadList.answers = [null, null, page([graffiti('g5')], 3, 3)];
+
+      await feed.refresh();
+      await feed.loadNext();
+
+      expect(feed.refreshError()).not.toBeNull();
+      expect(feed.error()).not.toBeNull();
+
+      await feed.retry();
+
+      expect(loadList.calls.map((c) => c.page)).toEqual([1, 3, 3]);
+      expect(ids()).toEqual(['g1', 'g2', 'g3', 'g4', 'g5']);
+    });
+
+    it('drops the refresh notice on request, leaving the next page one', async () => {
+      loadList.answers = [null, null];
+      await feed.refresh();
+      await feed.loadNext();
+
+      feed.dismissRefreshError();
+
+      expect(feed.refreshError()).toBeNull();
+      expect(feed.error()).not.toBeNull();
     });
   });
 });

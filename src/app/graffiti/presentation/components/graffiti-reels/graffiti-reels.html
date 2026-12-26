@@ -1,6 +1,6 @@
 <div class="reels" #stage>
   @if (currentImage(); as img) {
-    <img class="reels__img" [src]="img.url" alt="Graffiti" />
+    <img class="reels__img" [src]="img.url" alt="Graffiti" draggable="false" />
   } @else {
     <!-- No photo yet. The artwork still takes its full slot so the vertical
          run does not skip or collapse; the marker says why it is dark. -->

@@ -22,22 +22,27 @@
       [graffitis]="feed.items()"
       [revision]="feed.revision()"
       (reachedEnd)="onReachedEnd()"
+      (movedToArtwork)="onMovedToArtwork()"
       (pulledAtStart)="onRefresh()" />
-    @if (feed.refreshing()) {
-      <div class="reels-refreshing" role="status" aria-label="Actualizando">
-        <ion-spinner name="crescent" />
-      </div>
-    } @else if (feed.refreshError(); as message) {
-      <div class="reels-notice" role="alert">
-        <span class="reels-notice__message">{{ message }}</span>
-        <ion-button size="small" fill="outline" color="light" (click)="onRefresh()">Reintentar</ion-button>
-      </div>
-    } @else if (feed.error(); as message) {
-      <div class="reels-notice" role="alert">
-        <span class="reels-notice__message">{{ message }}</span>
-        <ion-button size="small" fill="outline" color="light" (click)="onRetry()">Reintentar</ion-button>
-      </div>
-    }
+    <div class="reels-notices">
+      @if (feed.refreshing()) {
+        <div class="reels-refreshing" role="status" aria-label="Actualizando">
+          <ion-spinner name="crescent" />
+        </div>
+      }
+      @if (feed.refreshError(); as message) {
+        <div class="reels-notice" role="alert">
+          <span class="reels-notice__message">{{ message }}</span>
+          <ion-button size="small" fill="outline" color="light" (click)="onRefresh()">Reintentar</ion-button>
+        </div>
+      }
+      @if (feed.error(); as message) {
+        <div class="reels-notice" role="alert">
+          <span class="reels-notice__message">{{ message }}</span>
+          <ion-button size="small" fill="outline" color="light" (click)="onRetry()">Reintentar</ion-button>
+        </div>
+      }
+    </div>
   } @else if (feed.loading()) {
     <div class="reels-center">
       <ion-spinner name="crescent" />

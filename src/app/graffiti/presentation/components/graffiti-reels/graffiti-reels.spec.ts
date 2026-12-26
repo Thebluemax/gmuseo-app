@@ -178,6 +178,15 @@ describe('GraffitiReelsComponent', () => {
     });
   });
 
+  describe('mouse', () => {
+    /** A native image drag cancels the pointer, so no swipe would ever end. */
+    it('does not let the photo be dragged', async () => {
+      await render([graffiti()]);
+
+      expect(el.querySelector<HTMLImageElement>('img.reels__img')?.draggable).toBeFalse();
+    });
+  });
+
   describe('end of the loaded page', () => {
     it('asks for more when the artwork on screen becomes the last one loaded', async () => {
       await render([graffiti(), graffiti({ id: 'a20c46cf-8a12-4a70-9ad1-2f0f6d9c1a53' })]);

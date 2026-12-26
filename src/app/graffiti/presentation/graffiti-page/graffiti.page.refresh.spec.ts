@@ -23,9 +23,15 @@ describe('GraffitiPage refresh', () => {
     loadFirst: jasmine.createSpy('loadFirst'),
     loadNext: jasmine.createSpy('loadNext'),
     refresh: jasmine.createSpy('refresh'),
+    retry: jasmine.createSpy('retry'),
+    dismissRefreshError: jasmine.createSpy('dismissRefreshError'),
   };
 
   async function render() {
+    feed.items.set([artwork]);
+    feed.error.set(null);
+    feed.retry.calls.reset();
+    feed.dismissRefreshError.calls.reset();
     feed.refreshing.set(false);
     feed.refreshError.set(null);
     feed.refresh.calls.reset();
@@ -74,5 +80,34 @@ describe('GraffitiPage refresh', () => {
     (notice.querySelector('ion-button') as HTMLElement).click();
     expect(feed.refresh).toHaveBeenCalledTimes(1);
     expect(el.querySelector('gm-graffiti-reels')).not.toBeNull();
+  });
+
+  it('shows both failures at once, each with its own retry', async () => {
+    const { fixture, el } = await render();
+
+    feed.refreshError.set('No se pudo actualizar el feed.');
+    feed.error.set('No se pudieron cargar las obras.');
+    await fixture.whenStable();
+
+    const [refresh, next] = Array.from(el.querySelectorAll<HTMLElement>('.reels-notice'));
+    expect(refresh.textContent).toContain('No se pudo actualizar el feed.');
+    expect(next.textContent).toContain('No se pudieron cargar las obras.');
+    (next.querySelector('ion-button') as HTMLElement).click();
+    expect(feed.retry).toHaveBeenCalledTimes(1);
+    expect(feed.refresh).not.toHaveBeenCalled();
+    (refresh.querySelector('ion-button') as HTMLElement).click();
+    expect(feed.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the refresh notice once the person moves to another artwork', async () => {
+    const { fixture, el } = await render();
+    feed.items.set([artwork, { ...artwork, id: 'g2' }]);
+    await fixture.whenStable();
+    const stage = el.querySelector('.reels') as HTMLElement;
+
+    stage.dispatchEvent(new PointerEvent('pointerdown', { clientX: 100, clientY: 300 }));
+    stage.dispatchEvent(new PointerEvent('pointerup', { clientX: 100, clientY: 180 }));
+
+    expect(feed.dismissRefreshError).toHaveBeenCalledTimes(1);
   });
 });
