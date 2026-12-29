@@ -100,6 +100,14 @@ export class SubmitPage implements OnInit {
   }
 
   /**
+   * Ionic keeps the page alive after leaving it, so `ngOnInit` does not run on
+   * the way back: a form emptied by a publish asks for the position again here.
+   */
+  ionViewWillEnter(): void {
+    if (!this.coordinates() && !this.locating()) void this.locate();
+  }
+
+  /**
    * The category is chosen, not defaulted: a first-in-the-list default would
    * file every piece under whatever category happens to sort first.
    */
@@ -193,6 +201,8 @@ export class SubmitPage implements OnInit {
         coordinates,
         photos: this.photos(),
       });
+      // Published: this same instance is what the next new graffiti opens on.
+      this.reset();
       await this.showToast('¡Graffiti subido!');
       this.router.navigate(['/tabs/catalog']);
     } catch (err) {
@@ -212,6 +222,17 @@ export class SubmitPage implements OnInit {
     } finally {
       this.submitting.set(false);
     }
+  }
+
+  /** Back to the empty form, releasing the previews. */
+  private reset(): void {
+    this.photos().forEach((p) => URL.revokeObjectURL(p.previewUrl));
+    this.photos.set([]);
+    this.categoryId.set('');
+    this.coordinates.set(null);
+    this.locationFailure.set(null);
+    this.photosError.set(null);
+    this.error.set(null);
   }
 
   private async showToast(message: string): Promise<void> {
