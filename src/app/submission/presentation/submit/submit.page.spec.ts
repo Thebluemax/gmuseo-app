@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { ToastController } from '@ionic/angular/standalone';
 
 import { SubmitPage } from './submit.page';
@@ -44,8 +44,13 @@ class FakeGeolocation extends GeolocationPort {
   failure: LocationFailure | null = null;
   calls = 0;
 
+  /** When set, requests stay unanswered until the test resolves them, in any order. */
+  held = false;
+  pending: ((position: Coordinates) => void)[] = [];
+
   getCurrentPosition(): Promise<Coordinates> {
     this.calls++;
+    if (this.held) return new Promise((resolve) => this.pending.push(resolve));
     if (this.failure) return Promise.reject(new LocationError(this.failure));
     return Promise.resolve(HERE);
   }
@@ -255,6 +260,72 @@ describe('SubmitPage', () => {
       expect(page.categoryId()).toBe(CATEGORIES[1].id);
       expect(page.canSubmit()).toBeTrue();
       expect(text('.submit__location-ok')).toBe('Ubicación capturada');
+    });
+  });
+
+  describe('a position still on its way', () => {
+    const THERE: Coordinates = { latitude: 40.41678, longitude: -3.70379 };
+
+    async function filled(): Promise<void> {
+      // There are no routes here: leaving after a publish is not under test.
+      spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await settle();
+    }
+
+    it('blocks publishing until it arrives, even with an earlier one held', async () => {
+      await filled();
+      geolocation.held = true;
+
+      void page.locate();
+      await settle();
+
+      expect(page.coordinates()).toEqual(HERE);
+      expect(page.canSubmit()).toBeFalse();
+      expect((submitButton() as HTMLIonButtonElement).disabled).toBeTrue();
+      await page.submit();
+      expect(submissions.sent.length).toBe(0);
+
+      geolocation.pending[0](THERE);
+      await settle();
+      expect(page.canSubmit()).toBeTrue();
+    });
+
+    it('is not unblocked by an older request answering first', async () => {
+      await filled();
+      geolocation.held = true;
+      void page.locate();
+      void page.locate();
+
+      geolocation.pending[0](HERE);
+      await settle();
+      expect(page.locating()).toBeTrue();
+      expect(page.canSubmit()).toBeFalse();
+
+      geolocation.pending[1](THERE);
+      await settle();
+      expect(page.coordinates()).toEqual(THERE);
+      expect(page.canSubmit()).toBeTrue();
+    });
+
+    /** More photos can be taken during an upload, and each one asks for the position. */
+    it('is not written into the form emptied by a publish meanwhile', async () => {
+      await filled();
+      let finish!: (id: string) => void;
+      spyOn(submissions, 'create').and.returnValue(new Promise((resolve) => (finish = resolve)));
+      const publishing = page.submit();
+      geolocation.held = true;
+      void page.locate();
+
+      finish('new-id');
+      await publishing;
+      geolocation.pending[0](THERE);
+      await settle();
+
+      expect(page.coordinates()).toBeNull();
+      expect(page.locating()).toBeFalse();
     });
   });
 
