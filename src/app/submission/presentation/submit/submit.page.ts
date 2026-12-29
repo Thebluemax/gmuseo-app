@@ -79,6 +79,12 @@ export class SubmitPage implements OnInit {
   /** Anything else that stopped the upload. */
   readonly error = signal<string | null>(null);
 
+  /**
+   * Which position request is the current one. A newer request, or emptying the
+   * form, supersedes the ones in flight: their answers are dropped.
+   */
+  private locationRequest = 0;
+
   /** What still has to be in before sending, in the order the form shows it. */
   readonly missing = computed(() => {
     const missing: string[] = [];
@@ -88,7 +94,10 @@ export class SubmitPage implements OnInit {
     return missing;
   });
 
-  readonly canSubmit = computed(() => this.missing().length === 0 && !this.submitting());
+  /** Not while locating: the position held then is about to be replaced. */
+  readonly canSubmit = computed(
+    () => this.missing().length === 0 && !this.locating() && !this.submitting()
+  );
 
   constructor() {
     addIcons({ cameraOutline, locationOutline, closeOutline, arrowBackOutline });
@@ -176,15 +185,18 @@ export class SubmitPage implements OnInit {
 
   /** Ask the device again. Photos and category stay exactly as chosen. */
   async locate(): Promise<void> {
+    const request = ++this.locationRequest;
     this.locating.set(true);
     this.locationFailure.set(null);
     try {
-      this.coordinates.set(await this.geolocation.getCurrentPosition());
+      const position = await this.geolocation.getCurrentPosition();
+      if (request === this.locationRequest) this.coordinates.set(position);
     } catch (err) {
+      if (request !== this.locationRequest) return;
       this.coordinates.set(null);
       this.locationFailure.set(err instanceof LocationError ? err.reason : 'unavailable');
     } finally {
-      this.locating.set(false);
+      if (request === this.locationRequest) this.locating.set(false);
     }
   }
 
@@ -229,6 +241,8 @@ export class SubmitPage implements OnInit {
     this.photos().forEach((p) => URL.revokeObjectURL(p.previewUrl));
     this.photos.set([]);
     this.categoryId.set('');
+    this.locationRequest++;
+    this.locating.set(false);
     this.coordinates.set(null);
     this.locationFailure.set(null);
     this.photosError.set(null);
