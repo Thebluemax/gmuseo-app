@@ -10,7 +10,7 @@ import { TabsPage } from '../../../shell/tabs.page';
 import { CameraPort } from '../../domain/ports/camera.port';
 import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import { SubmissionRepository } from '../../domain/submission.repository';
-import { Coordinates } from '../../domain/models/submission.model';
+import { Coordinates, LocationError } from '../../domain/models/submission.model';
 import { CategoryRepository } from '../../../catalog/domain/category.repository';
 import { AuthService } from '../../../auth/application/auth.service';
 
@@ -25,13 +25,15 @@ class CatalogStubPage {}
  * Goes through the real outlet: Ionic keeps a tab's page alive after leaving it,
  * so coming back to the form is not the same as creating it again.
  */
-describe('SubmitPage, opened again after publishing', () => {
+describe('SubmitPage, opened again', () => {
   let fixture: ComponentFixture<AppComponent>;
   let router: Router;
   let position: Coordinates;
+  let locate: jasmine.Spy<() => Promise<Coordinates>>;
 
   beforeEach(async () => {
     position = FIRST;
+    locate = jasmine.createSpy('getCurrentPosition').and.callFake(() => Promise.resolve(position));
     spyOn(URL, 'revokeObjectURL');
 
     await TestBed.configureTestingModule({
@@ -60,7 +62,7 @@ describe('SubmitPage, opened again after publishing', () => {
             }]),
           },
         },
-        { provide: GeolocationPort, useValue: { getCurrentPosition: () => Promise.resolve(position) } },
+        { provide: GeolocationPort, useValue: { getCurrentPosition: locate } },
         { provide: SubmissionRepository, useValue: { create: () => Promise.resolve('new-id') } },
         { provide: CategoryRepository, useValue: { getList: () => Promise.resolve([CATEGORY]) } },
         { provide: AuthService, useValue: {} },
@@ -94,7 +96,72 @@ describe('SubmitPage, opened again after publishing', () => {
     return fixture.debugElement.query(By.directive(SubmitPage)).componentInstance;
   }
 
-  it('starts with no photos, no category and the position of now', async () => {
+  function host(): HTMLElement {
+    return fixture.debugElement.query(By.directive(SubmitPage)).nativeElement;
+  }
+
+  async function draft(): Promise<SubmitPage> {
+    await open('/tabs/submit');
+    const page = form();
+    await page.capture();
+    page.categoryId.set(CATEGORY.id);
+    await settle();
+    return page;
+  }
+
+  function cancelButton(): HTMLElement {
+    return Array.from(host().querySelectorAll('ion-button')).find(
+      (b) => b.textContent?.trim() === 'Cancelar'
+    ) as HTMLElement;
+  }
+
+  /** Only a publish empties the form: leaving it unpublished keeps the draft. */
+  for (const [name, button] of [
+    ['Cancelar', cancelButton],
+    ['Volver', () => host().querySelector('.topbar__back') as HTMLElement],
+  ] as const) {
+    it(`keeps the unpublished draft after ${name}`, async () => {
+      const page = await draft();
+
+      button().click();
+      await settle();
+      expect(router.url).toBe('/tabs/catalog');
+      await open('/tabs/submit');
+
+      expect(form()).toBe(page);
+      expect(host().querySelectorAll('.thumb__img').length).toBe(1);
+      expect(page.categoryId()).toBe(CATEGORY.id);
+      expect(page.coordinates()).toEqual(FIRST);
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    });
+  }
+
+  it('asks for the position again when coming back without one, keeping the draft', async () => {
+    locate.and.callFake(() => Promise.reject(new LocationError('unavailable')));
+    const page = await draft();
+    expect(page.coordinates()).toBeNull();
+
+    await open('/tabs/catalog');
+    locate.and.callFake(() => Promise.resolve(SECOND));
+    await open('/tabs/submit');
+
+    expect(page.coordinates()).toEqual(SECOND);
+    expect(page.photos().length).toBe(1);
+    expect(page.categoryId()).toBe(CATEGORY.id);
+  });
+
+  it('does not ask twice when coming back while the position is still on its way', async () => {
+    locate.and.callFake(() => new Promise<Coordinates>(() => {}));
+    await open('/tabs/submit');
+    expect(form().locating()).toBeTrue();
+
+    await open('/tabs/catalog');
+    await open('/tabs/submit');
+
+    expect(locate).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts with no photos, no category and the position of now after publishing', async () => {
     await open('/tabs/submit');
     const first = form();
     await first.capture();

@@ -111,6 +111,9 @@ export class SubmitPage implements OnInit {
   /**
    * Ionic keeps the page alive after leaving it, so `ngOnInit` does not run on
    * the way back: a form emptied by a publish asks for the position again here.
+   * Coming back with no position for any other reason (the last request failed)
+   * retries too, on purpose: the person may have just granted the permission or
+   * switched location on. Not while a request is already in flight.
    */
   ionViewWillEnter(): void {
     if (!this.coordinates() && !this.locating()) void this.locate();
