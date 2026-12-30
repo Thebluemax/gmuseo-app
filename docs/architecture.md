@@ -130,7 +130,7 @@ Photo URLs (`cover`, `files.lg|md|sm|thumb`) are used exactly as published by th
 
 ### Submission
 
-`POST /api/v1/graffitis` creates graffiti + first sighting + photos in one multipart request (auth + `create entry` permission). Fields: `category` (UUID, required), `artist_id` (UUID, optional — omit for unknown authorship), `latitude` / `longitude` (float, required), `state` (optional), `description` (optional), `files[]` (required, 1–10 images, 10 MB each). **No `title` field.**
+`POST /api/v1/graffitis` creates graffiti + first sighting + photos in one multipart request (auth + `create entry` permission). Fields: `category` (UUID, required), `artist_id` (UUID, optional — omit for unknown authorship), `latitude` / `longitude` (float, required), `state` (optional), `description` (optional), `files[]` (required, 1–6 images, 4 MB each, 30 MB body). **No `title` field.**
 
 `POST /api/v1/graffitis/{id}/sightings` adds a later sighting to existing graffiti.
 

@@ -354,18 +354,22 @@ describe('SubmitPage', () => {
   });
 
   describe('upload limits', () => {
-    it('refuses a sixth photo, says how many fit, and keeps the five', async () => {
+    it('fixes six files of 4 MB each', () => {
+      expect(UPLOAD_LIMITS).toEqual({ maxFiles: 6, maxBytesPerFile: 4 * 1024 * 1024 });
+    });
+
+    it('refuses a seventh photo, says how many fit, and keeps the six', async () => {
       await render();
-      await takePhotos(photo(1), photo(2), photo(3), photo(4), photo(5));
-      expect(page.photos().length).toBe(UPLOAD_LIMITS.maxFiles);
+      await takePhotos(photo(1), photo(2), photo(3), photo(4), photo(5), photo(6));
+      expect(page.photos().length).toBe(6);
 
-      await takePhotos(photo(6));
+      await takePhotos(photo(7));
 
-      expect(page.photos().length).toBe(5);
-      expect(page.photos().map((p) => p.previewUrl)).not.toContain('blob:test/photo-6');
-      expect(text('.submit__photos-error')).toContain(`Caben ${UPLOAD_LIMITS.maxFiles} fotos como máximo`);
-      expect(text('.submit__photos-error')).toContain('ya hay 5 elegidas');
-      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test/photo-6');
+      expect(page.photos().length).toBe(6);
+      expect(page.photos().map((p) => p.previewUrl)).not.toContain('blob:test/photo-7');
+      expect(text('.submit__photos-error')).toContain('Caben 6 fotos como máximo');
+      expect(text('.submit__photos-error')).toContain('ya hay 6 elegidas');
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test/photo-7');
     });
 
     it('drops a photo over the size cap, names the cap, and keeps the rest', async () => {
@@ -374,7 +378,7 @@ describe('SubmitPage', () => {
       await takePhotos(photo(1), photo(2, UPLOAD_LIMITS.maxBytesPerFile + 1), photo(3));
 
       expect(page.photos().map((p) => p.previewUrl)).toEqual(['blob:test/photo-1', 'blob:test/photo-3']);
-      expect(text('.submit__photos-error')).toContain('10 MB');
+      expect(text('.submit__photos-error')).toContain('4 MB');
       expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test/photo-2');
     });
 

@@ -38,14 +38,14 @@ export class LocationError extends Error {
 }
 
 /**
- * What one upload accepts, as `graffiti/subida-de-fotos` fixes it: up to five
- * files of up to 10 MB each. Checked here before sending so a selection the
+ * What one upload accepts, as `graffiti/subida-de-fotos` fixes it: up to six
+ * files of up to 4 MB each. Checked here before sending so a selection the
  * server would refuse never leaves the device; the server still has the last
  * word.
  */
 export const UPLOAD_LIMITS = {
-  maxFiles: 5,
-  maxBytesPerFile: 10 * 1024 * 1024,
+  maxFiles: 6,
+  maxBytesPerFile: 4 * 1024 * 1024,
 } as const;
 
 /**
