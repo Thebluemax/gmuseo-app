@@ -87,6 +87,7 @@ export class HttpSubmissionRepository extends SubmissionRepository {
       };
       xhr.onerror = () => reject(new NetworkError());
       xhr.ontimeout = xhr.onerror;
+      xhr.onabort = xhr.onerror;
 
       xhr.send(form);
     });

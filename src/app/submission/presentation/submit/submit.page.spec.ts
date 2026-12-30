@@ -5,6 +5,11 @@ import { ToastController } from '@ionic/angular/standalone';
 
 import { SubmitPage } from './submit.page';
 import { MAP_TILES } from '../location-map/map-tiles';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpSubmissionRepository } from '../../infrastructure/http-submission.repository';
+import { UPLOAD_REQUEST } from '../../infrastructure/upload-request';
+import { API_BASE_URL } from '../../../shared/infrastructure/api.config';
+import { SecureTokenStorage } from '../../../auth/domain/token-storage';
 import { LocationMapComponent } from '../location-map/location-map.component';
 import { By } from '@angular/platform-browser';
 import { CameraPort } from '../../domain/ports/camera.port';
@@ -1080,6 +1085,47 @@ describe('SubmitPage', () => {
       expect(el.querySelector('.map__error ion-button')).not.toBeNull();
       expect(page.confirmed()?.coordinates).toEqual(HERE);
       expect(page.photos().length).toBe(1);
+    });
+  });
+
+  describe('an upload that is aborted', () => {
+    /** Through the real repository, so the XHR's `abort` is what ends it. */
+    it('stops being under way, says so and can be retried', async () => {
+      const xhr = {
+        upload: {},
+        onabort: null as (() => void) | null,
+        open: () => {},
+        setRequestHeader: () => {},
+        send: () => {},
+      };
+      TestBed.configureTestingModule({
+        providers: [
+          HttpSubmissionRepository,
+          provideHttpClient(),
+          { provide: API_BASE_URL, useValue: '/api' },
+          { provide: SecureTokenStorage, useValue: { getAccessToken: () => Promise.resolve(null) } },
+          { provide: UPLOAD_REQUEST, useValue: () => xhr },
+        ],
+      });
+      await render();
+      const real = TestBed.inject(HttpSubmissionRepository);
+      spyOn(submissions, 'create').and.callFake((g, f, p) => real.create(g, f, p));
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+
+      const publishing = page.submit();
+      await settle();
+      expect(page.submitting()).toBeTrue();
+
+      xhr.onabort!();
+      await publishing;
+      await settle();
+
+      expect(page.submitting()).toBeFalse();
+      expect(text('.submit__error')).toContain('No se pudo enviar');
+      expect(page.canSubmit()).toBeTrue();
     });
   });
 

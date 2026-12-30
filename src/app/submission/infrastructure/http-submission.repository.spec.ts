@@ -35,6 +35,7 @@ class FakeXhr {
   upload: Partial<Pick<XMLHttpRequestUpload, 'onprogress' | 'onload'>> = {};
   onload: (() => void) | null = null;
   onerror: (() => void) | null = null;
+  onabort: (() => void) | null = null;
   ontimeout: (() => void) | null = null;
   /** What `send` leads to; a 201 unless the test says otherwise. */
   answer: () => void = () => this.respond(201, { data: { id: 'new-id' } });
@@ -188,6 +189,12 @@ describe('HttpSubmissionRepository', () => {
 
     await expectAsync(repo.create(base(), [PHOTO()]))
       .toBeRejectedWithError(NetworkError, /conexión/);
+  });
+
+  it('turns an aborted request into the same network error', async () => {
+    xhr.answer = () => xhr.onabort?.();
+
+    await expectAsync(repo.create(base(), [PHOTO()])).toBeRejectedWithError(NetworkError);
   });
 
   it('fails on any other status and on a 201 without an id', async () => {
