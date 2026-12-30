@@ -79,9 +79,9 @@ export class SubmitPage implements OnInit {
   readonly step = signal(1);
 
   /**
-   * Whether the server takes what only `alta-v1` does: the observed state, and
-   * later the artist and the address search. Neither offered nor sent until it
-   * says so.
+   * Whether the server takes what only `alta-v1` does: the observed state and
+   * the artist, neither offered nor sent until it says so. The address search
+   * (task 3.4) will depend on it too.
    */
   readonly altaV1 = signal(false);
   private checkingApi = false;
