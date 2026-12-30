@@ -23,6 +23,25 @@ export class ValidationError extends Error {
   }
 }
 
+/** Thrown on a 413: the request as a whole is over what the server takes. */
+export class PayloadTooLargeError extends Error {
+  constructor(message = 'Las fotos pesan demasiado para enviarlas juntas. Quitá alguna o elegí otras.') {
+    super(message);
+    this.name = 'PayloadTooLargeError';
+  }
+}
+
+/**
+ * The upload got no answer. A 413 sent without CORS headers (a proxy's own)
+ * also lands here: the browser hides its status from the app.
+ */
+export class NetworkError extends Error {
+  constructor(message = 'No se pudo enviar. Revisá la conexión e intentá de nuevo.') {
+    super(message);
+    this.name = 'NetworkError';
+  }
+}
+
 /**
  * Why the device gave no position. Each case is resolved by a different action
  * — grant the permission, switch location on, or simply try again — so the

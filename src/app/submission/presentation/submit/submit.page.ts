@@ -11,8 +11,8 @@ import { cameraOutline, locationOutline, closeOutline, arrowBackOutline } from '
 import { CameraPort } from '../../domain/ports/camera.port';
 import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import {
-  CapturedPhoto, Coordinates, LocationError, LocationFailure, PhotoReductionError,
-  UnauthorizedError,
+  CapturedPhoto, Coordinates, LocationError, LocationFailure, PayloadTooLargeError,
+  PhotoReductionError,  UnauthorizedError,
   UPLOAD_LIMITS, ValidationError,
 } from '../../domain/models/submission.model';
 import { CreateGraffitiUseCase } from '../../application/create-graffiti.usecase';
@@ -238,7 +238,7 @@ export class SubmitPage implements OnInit {
       }
       // The selection stays: the server said what is wrong with it, and the
       // person corrects that, not the whole form.
-      if (err instanceof ValidationError) {
+      if (err instanceof ValidationError || err instanceof PayloadTooLargeError) {
         this.photosError.set(err.message);
         return;
       }

@@ -3,7 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom, map } from 'rxjs';
 import { SubmissionRepository } from '../domain/submission.repository';
 import {
-  Artist, NewGraffiti, UnauthorizedError, ValidationError,
+  Artist, NetworkError, NewGraffiti, PayloadTooLargeError, UnauthorizedError, ValidationError,
 } from '../domain/models/submission.model';
 import { API_BASE_URL } from '../../shared/infrastructure/api.config';
 import { SecureTokenStorage } from '../../auth/domain/token-storage';
@@ -53,11 +53,16 @@ export class HttpSubmissionRepository extends SubmissionRepository {
     const token = await this.tokenStorage.getAccessToken();
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    const response = await rawFetch(`${this.baseUrl}/v1/graffitis`, {
-      method: 'POST',
-      headers,
-      body: form,
-    });
+    let response: Response;
+    try {
+      response = await rawFetch(`${this.baseUrl}/v1/graffitis`, {
+        method: 'POST',
+        headers,
+        body: form,
+      });
+    } catch {
+      throw new NetworkError();
+    }
     // The bypass fetch skips authInterceptor, so surface a dead session as a
     // typed error the page can turn into a forced logout.
     if (response.status === 401) {
@@ -68,6 +73,9 @@ export class HttpSubmissionRepository extends SubmissionRepository {
     // selection so the person can fix exactly that.
     if (response.status === 422) {
       throw await toValidationError(response);
+    }
+    if (response.status === 413) {
+      throw new PayloadTooLargeError();
     }
     if (!response.ok) {
       throw new Error(`La creación del graffiti falló (HTTP ${response.status}).`);

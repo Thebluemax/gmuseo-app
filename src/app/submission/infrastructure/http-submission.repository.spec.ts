@@ -7,7 +7,9 @@ import {
 
 import { SubmissionRepository } from '../domain/submission.repository';
 import { HttpSubmissionRepository } from './http-submission.repository';
-import { NewGraffiti } from '../domain/models/submission.model';
+import {
+  NetworkError, NewGraffiti, PayloadTooLargeError,
+} from '../domain/models/submission.model';
 import { API_BASE_URL } from '../../shared/infrastructure/api.config';
 import { SecureTokenStorage } from '../../auth/domain/token-storage';
 
@@ -77,6 +79,21 @@ describe('HttpSubmissionRepository', () => {
     await repo.create({ ...base(), artistId: ARTIST }, [new Blob(['x'], { type: 'image/jpeg' })]);
 
     expect(sentForm?.get('artist_id')).toBe(ARTIST);
+  });
+
+  /** A 413 body is whatever the proxy or PHP wrote, often HTML: only the status counts. */
+  it('turns a 413 into a size error', async () => {
+    (globalThis.fetch as jasmine.Spy).and.resolveTo(new Response('<html></html>', { status: 413 }));
+
+    await expectAsync(repo.create(base(), [new Blob(['x'])]))
+      .toBeRejectedWithError(PayloadTooLargeError, /pesan demasiado/);
+  });
+
+  it('turns a request with no answer into a network error, not a size one', async () => {
+    (globalThis.fetch as jasmine.Spy).and.rejectWith(new TypeError('Failed to fetch'));
+
+    await expectAsync(repo.create(base(), [new Blob(['x'])]))
+      .toBeRejectedWithError(NetworkError, /conexión/);
   });
 
   it('reads the artist list from the paginated envelope', async () => {

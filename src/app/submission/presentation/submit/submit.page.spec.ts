@@ -9,7 +9,7 @@ import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import { SubmissionRepository } from '../../domain/submission.repository';
 import {
   Artist, CapturedPhoto, Coordinates, LocationError, LocationFailure, NewGraffiti,
-  PhotoReductionError, UPLOAD_LIMITS, ValidationError,
+  PayloadTooLargeError,  PhotoReductionError, UPLOAD_LIMITS, ValidationError,
 } from '../../domain/models/submission.model';
 import { CategoryRepository } from '../../../catalog/domain/category.repository';
 import { Category } from '../../../catalog/domain/category.model';
@@ -444,6 +444,22 @@ describe('SubmitPage', () => {
       expect(page.categoryId()).toBe(CATEGORIES[0].id);
       expect(page.canSubmit()).toBeTrue();
       expect(forceLogout).not.toHaveBeenCalled();
+    });
+
+    it('shows the size message on a 413 next to the photos and keeps them', async () => {
+      submissions.failure = new PayloadTooLargeError();
+      await render();
+      await takePhotos(photo(1), photo(2));
+      page.categoryId.set(CATEGORIES[0].id);
+      await settle();
+
+      await page.submit();
+      await settle();
+
+      expect(text('.submit__photos-error')).toContain('pesan demasiado');
+      expect(page.error()).toBeNull();
+      expect(page.photos().length).toBe(2);
+      expect(page.canSubmit()).toBeTrue();
     });
 
     it('sends exactly the two fields and the position, nothing optional', async () => {
