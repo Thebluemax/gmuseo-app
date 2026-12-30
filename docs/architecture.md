@@ -76,7 +76,7 @@ Changing the server with an active session logs out on the old server, clears to
 
 Requests go through `CapacitorHttp` (native HTTP layer, enabled in `capacitor.config.ts`). This avoids CORS on native and uses the device's HTTP stack.
 
-**Exception — photo upload:** `CapacitorHttp` serializes bodies as strings and corrupts multipart binaries. Photo uploads use `CapacitorWebFetch` instead (`submission/infrastructure/http-submission.repository.ts`). This path **does not go through `authInterceptor`**: routes sent this way must handle the 401 → renew → retry cycle themselves.
+**Exception — photo upload:** `CapacitorHttp` serializes bodies as strings and corrupts multipart binaries. Photo uploads go over an `XMLHttpRequest` with its methods restored from `CapacitorWebXMLHttpRequest` instead (`submission/infrastructure/upload-request.ts`). This path **does not go through `authInterceptor`**: routes sent this way must handle the 401 → renew → retry cycle themselves.
 
 ## Data layer
 
@@ -130,7 +130,7 @@ Photo URLs (`cover`, `files.lg|md|sm|thumb`) are used exactly as published by th
 
 ### Submission
 
-`POST /api/v1/graffitis` creates graffiti + first sighting + photos in one multipart request (auth + `create entry` permission). Fields: `category` (UUID, required), `artist_id` (UUID, optional — omit for unknown authorship), `latitude` / `longitude` (float, required), `state` (optional), `description` (optional), `files[]` (required, 1–6 images, 4 MB each, 30 MB body). **No `title` field.**
+`POST /api/v1/graffitis` creates graffiti + first sighting + photos in one multipart request (auth + `create entry` permission). The app sends: `category` (UUID, required), `artist_id` (UUID, optional — omit for unknown authorship), `latitude` / `longitude` (four decimals), `location_source` (`device` \| `manual`), `declared_rights` (`true`, only when the person declared it), `state` (optional, only if the API announces `alta-v1`), `files[]` (required, 1–6 images, 4 MB each, 30 MB body) and `photo_positions[]` (from 0, the first is the cover). **No `title` field.** It goes over a raw XHR, which skips CapacitorHttp and reports upload progress.
 
 `POST /api/v1/graffitis/{id}/sightings` adds a later sighting to existing graffiti.
 

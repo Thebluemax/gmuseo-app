@@ -121,6 +121,13 @@
       <ion-note class="hint submit__missing">Falta: {{ missing().join(', ') }}.</ion-note>
     }
 
+    @if (progress()) {
+      <div class="submit__progress">
+        <ion-progress-bar [value]="progressRatio()" aria-label="Progreso de subida"></ion-progress-bar>
+        <ion-note>{{ progressLabel() }}</ion-note>
+      </div>
+    }
+
     <ion-button
       expand="block"
       class="ion-margin-top submit__publish"

@@ -1,11 +1,22 @@
 import { Artist, NewGraffiti } from './models/submission.model';
 
+/** How much of the request body has left the device, in bytes. */
+export interface UploadProgress {
+  sent: number;
+  total: number;
+}
+
+export type UploadProgressListener = (progress: UploadProgress) => void;
+
 export abstract class SubmissionRepository {
   /**
    * Creates a graffiti with its first sighting and photos in one multipart
-   * request. Returns the new graffiti id.
+   * request. `files` go in the order chosen, the first being the cover.
+   * Returns the new graffiti id.
    */
-  abstract create(graffiti: NewGraffiti, files: Blob[]): Promise<string>;
+  abstract create(
+    graffiti: NewGraffiti, files: Blob[], onProgress?: UploadProgressListener
+  ): Promise<string>;
   /**
    * Whether the server announces `alta-v1`. `false` also when it cannot be
    * asked: an unknown server is treated as the previous one.

@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
   IonContent, IonItem, IonSelect, IonSelectOption,
-  IonButton, IonIcon, IonText, IonSpinner, IonNote,
+  IonButton, IonIcon, IonText, IonSpinner, IonNote, IonProgressBar,
   ToastController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
@@ -16,7 +16,7 @@ import {
   PhotoReductionError,  UnauthorizedError,
   UPLOAD_LIMITS, ValidationError,
 } from '../../domain/models/submission.model';
-import { SubmissionRepository } from '../../domain/submission.repository';
+import { SubmissionRepository, UploadProgress } from '../../domain/submission.repository';
 import { CreateGraffitiUseCase } from '../../application/create-graffiti.usecase';
 import { LocationMapComponent, MapChange, MapView } from '../location-map/location-map.component';
 import { CategoryService } from '../../../catalog/application/category.service';
@@ -56,7 +56,7 @@ const STREET_ZOOM = 17;
   standalone: true,
   imports: [
     IonContent, IonItem, IonSelect, IonSelectOption,
-    IonButton, IonIcon, IonText, IonSpinner, IonNote,
+    IonButton, IonIcon, IonText, IonSpinner, IonNote, IonProgressBar,
     FormsModule, RouterLink, LocationMapComponent,
   ],
 })
@@ -99,6 +99,22 @@ export class SubmitPage implements OnInit {
 
   readonly locating = signal(false);
   readonly submitting = signal(false);
+  /** Bytes sent of the upload under way; `null` when there is none to report. */
+  readonly progress = signal<UploadProgress | null>(null);
+  readonly progressRatio = computed(() => {
+    const progress = this.progress();
+    return progress ? progress.sent / progress.total : 0;
+  });
+  readonly progressLabel = computed(() => {
+    const ratio = this.progressRatio();
+    return ratio < 1 ? `Enviando… ${Math.floor(ratio * 100)} %` : 'Enviado. Guardando…';
+  });
+
+  /**
+   * Whether the person declared the photos are theirs and show nobody. Only
+   * they can set it; the checkbox comes with task 3.5.
+   */
+  readonly declaredRights = signal(false);
 
   /** Why the device gave no position, until it does. */
   readonly locationFailure = signal<LocationFailure | null>(null);
@@ -309,19 +325,23 @@ export class SubmitPage implements OnInit {
   }
 
   async submit(): Promise<void> {
-    const coordinates = this.confirmed()?.coordinates;
-    if (!this.canSubmit() || !coordinates) return;
+    const location = this.confirmed();
+    if (!this.canSubmit() || !location) return;
 
     this.submitting.set(true);
     this.error.set(null);
     this.photosError.set(null);
     try {
-      await this.createGraffiti.execute({
-        category: this.categoryId(),
-        coordinates,
-        photos: this.photos(),
-        state: (this.altaV1() && this.graffitiState()) || undefined,
-      });
+      await this.createGraffiti.execute(
+        {
+          category: this.categoryId(),
+          location,
+          photos: this.photos(),
+          declaredRights: this.declaredRights(),
+          state: (this.altaV1() && this.graffitiState()) || undefined,
+        },
+        (progress) => this.progress.set(progress)
+      );
       // Published: this same instance is what the next new graffiti opens on.
       this.reset();
       await this.showToast('¡Graffiti subido!');
@@ -342,6 +362,7 @@ export class SubmitPage implements OnInit {
       this.error.set(err instanceof Error ? err.message : 'No se pudo crear el graffiti.');
     } finally {
       this.submitting.set(false);
+      this.progress.set(null);
     }
   }
 
@@ -351,6 +372,7 @@ export class SubmitPage implements OnInit {
     this.photos.set([]);
     this.categoryId.set('');
     this.graffitiState.set(null);
+    this.declaredRights.set(false);
     this.step.set(1);
     this.dropPendingLocation();
     this.deviceLocation.set(null);

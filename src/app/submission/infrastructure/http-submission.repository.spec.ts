@@ -5,10 +5,11 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 
-import { SubmissionRepository } from '../domain/submission.repository';
+import { SubmissionRepository, UploadProgress } from '../domain/submission.repository';
+import { UPLOAD_REQUEST } from './upload-request';
 import { HttpSubmissionRepository } from './http-submission.repository';
 import {
-  NetworkError, NewGraffiti, PayloadTooLargeError,
+  NetworkError, NewGraffiti, PayloadTooLargeError, UnauthorizedError, ValidationError,
 } from '../domain/models/submission.model';
 import { API_BASE_URL } from '../../shared/infrastructure/api.config';
 import { SecureTokenStorage } from '../../auth/domain/token-storage';
@@ -19,42 +20,73 @@ const ARTIST = 'a20c46cf-2c90-4a40-b83b-d5fa7755a33e';
 
 class StubTokenStorage {
   getAccessToken(): Promise<string | null> {
-    return Promise.resolve(null);
+    return Promise.resolve('token');
+  }
+}
+
+/** Records what was asked of it; the test decides how the server answers. */
+class FakeXhr {
+  method = '';
+  url = '';
+  headers: Record<string, string> = {};
+  form?: FormData;
+  status = 0;
+  responseText = '';
+  upload: Partial<Pick<XMLHttpRequestUpload, 'onprogress' | 'onload'>> = {};
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  ontimeout: (() => void) | null = null;
+  /** What `send` leads to; a 201 unless the test says otherwise. */
+  answer: () => void = () => this.respond(201, { data: { id: 'new-id' } });
+
+  open(method: string, url: string): void {
+    this.method = method;
+    this.url = url;
+  }
+
+  setRequestHeader(name: string, value: string): void {
+    this.headers[name] = value;
+  }
+
+  send(body: FormData): void {
+    this.form = body;
+    this.answer();
+  }
+
+  respond(status: number, body: object | string): void {
+    this.status = status;
+    this.responseText = typeof body === 'string' ? body : JSON.stringify(body);
+    this.onload?.call(this);
   }
 }
 
 function base(): NewGraffiti {
-  return { category: CATEGORY, latitude: 41.38, longitude: 2.16 };
+  return {
+    category: CATEGORY, latitude: 41.3875, longitude: 2.1686,
+    locationSource: 'device', declaredRights: false,
+  };
 }
+
+const PHOTO = () => new Blob(['x'], { type: 'image/jpeg' });
 
 /**
  * `create()` bypasses HttpClient (CapacitorHttp corrupts multipart bodies on
- * native), so the multipart shape is asserted through a stubbed global fetch.
+ * native), so the request is asserted on a stand-in XHR.
  */
 describe('HttpSubmissionRepository', () => {
   let repo: SubmissionRepository;
   let http: HttpTestingController;
-  let sentForm: FormData | undefined;
+  let xhr: FakeXhr;
 
   beforeEach(() => {
-    sentForm = undefined;
-    spyOn(globalThis, 'fetch').and.callFake((_url: RequestInfo | URL, init?: RequestInit) => {
-      sentForm = init?.body as FormData;
-
-      return Promise.resolve(
-        new Response(JSON.stringify({ data: { id: 'a20c46cf-836b-42d8-9a96-67189aa8490f' } }), {
-          status: 201,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      );
-    });
-
+    xhr = new FakeXhr();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: API_BASE_URL, useValue: BASE_URL },
         { provide: SecureTokenStorage, useClass: StubTokenStorage },
+        { provide: UPLOAD_REQUEST, useValue: () => xhr as unknown as XMLHttpRequest },
         { provide: SubmissionRepository, useClass: HttpSubmissionRepository },
       ],
     });
@@ -64,36 +96,106 @@ describe('HttpSubmissionRepository', () => {
 
   afterEach(() => http.verify());
 
+  it('posts one multipart request with the session and returns the new id', async () => {
+    expect(await repo.create(base(), [PHOTO()])).toBe('new-id');
+
+    expect(xhr.method).toBe('POST');
+    expect(xhr.url).toBe(`${BASE_URL}/v1/graffitis`);
+    expect(xhr.headers).toEqual({ Accept: 'application/json', Authorization: 'Bearer token' });
+    expect(xhr.form?.get('category')).toBe(CATEGORY);
+    expect(xhr.form?.get('latitude')).toBe('41.3875');
+    expect(xhr.form?.get('longitude')).toBe('2.1686');
+  });
+
   /**
    * Unknown authorship is the absence of an artist. Sending an empty or invented
    * `artist_id` would be rejected with 422 — there is no anonymous artist row.
    */
-  it('omits artist_id entirely when no artist was chosen', async () => {
-    await repo.create(base(), [new Blob(['x'], { type: 'image/jpeg' })]);
+  it('omits artist_id and state entirely when none was chosen', async () => {
+    await repo.create(base(), [PHOTO()]);
 
-    expect(sentForm?.has('artist_id')).toBe(false);
-    expect(sentForm?.get('category')).toBe(CATEGORY);
+    expect(xhr.form?.has('artist_id')).toBeFalse();
+    expect(xhr.form?.has('state')).toBeFalse();
   });
 
-  it('sends artist_id when one was chosen', async () => {
-    await repo.create({ ...base(), artistId: ARTIST }, [new Blob(['x'], { type: 'image/jpeg' })]);
+  it('sends artist_id and state when chosen', async () => {
+    await repo.create({ ...base(), artistId: ARTIST, state: 'covered' }, [PHOTO()]);
 
-    expect(sentForm?.get('artist_id')).toBe(ARTIST);
+    expect(xhr.form?.get('artist_id')).toBe(ARTIST);
+    expect(xhr.form?.get('state')).toBe('covered');
+  });
+
+  it('sends where the location came from', async () => {
+    await repo.create({ ...base(), locationSource: 'manual' }, [PHOTO()]);
+
+    expect(xhr.form?.get('location_source')).toBe('manual');
+  });
+
+  it('sends each file with its position, in the order chosen', async () => {
+    await repo.create(base(), [new Blob(['a']), new Blob(['bb']), new Blob(['ccc'])]);
+
+    expect(xhr.form?.getAll('files[]').map((f) => (f as File).size)).toEqual([1, 2, 3]);
+    expect(xhr.form?.getAll('photo_positions[]')).toEqual(['0', '1', '2']);
+  });
+
+  it('sends the declaration only when the person made it', async () => {
+    await repo.create(base(), [PHOTO()]);
+    expect(xhr.form?.has('declared_rights')).toBeFalse();
+
+    await repo.create({ ...base(), declaredRights: true }, [PHOTO()]);
+    expect(xhr.form?.get('declared_rights')).toBe('true');
+  });
+
+  it('reports the bytes sent, and the end of the upload', async () => {
+    const seen: UploadProgress[] = [];
+    xhr.answer = () => {
+      const fire = (handler: unknown, event: ProgressEvent) => (handler as (e: ProgressEvent) => void)(event);
+      fire(xhr.upload.onprogress, new ProgressEvent('progress', { lengthComputable: true, loaded: 40, total: 100 }));
+      fire(xhr.upload.onload, new ProgressEvent('load'));
+      xhr.respond(201, { data: { id: 'new-id' } });
+    };
+
+    await repo.create(base(), [PHOTO()], (p) => seen.push(p));
+
+    expect(seen).toEqual([{ sent: 40, total: 100 }, { sent: 100, total: 100 }]);
+  });
+
+  it('turns a 401 into a dead session', async () => {
+    xhr.answer = () => xhr.respond(401, {});
+
+    await expectAsync(repo.create(base(), [PHOTO()])).toBeRejectedWithError(UnauthorizedError);
+  });
+
+  it('turns a 422 into the server\'s own field messages', async () => {
+    xhr.answer = () => xhr.respond(422, { errors: { state: ['The selected state is invalid.'] } });
+
+    const error = await repo.create(base(), [PHOTO()]).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).message).toBe('The selected state is invalid.');
   });
 
   /** A 413 body is whatever the proxy or PHP wrote, often HTML: only the status counts. */
   it('turns a 413 into a size error', async () => {
-    (globalThis.fetch as jasmine.Spy).and.resolveTo(new Response('<html></html>', { status: 413 }));
+    xhr.answer = () => xhr.respond(413, '<html></html>');
 
-    await expectAsync(repo.create(base(), [new Blob(['x'])]))
+    await expectAsync(repo.create(base(), [PHOTO()]))
       .toBeRejectedWithError(PayloadTooLargeError, /pesan demasiado/);
   });
 
   it('turns a request with no answer into a network error, not a size one', async () => {
-    (globalThis.fetch as jasmine.Spy).and.rejectWith(new TypeError('Failed to fetch'));
+    xhr.answer = () => xhr.onerror?.();
 
-    await expectAsync(repo.create(base(), [new Blob(['x'])]))
+    await expectAsync(repo.create(base(), [PHOTO()]))
       .toBeRejectedWithError(NetworkError, /conexión/);
+  });
+
+  it('fails on any other status and on a 201 without an id', async () => {
+    xhr.answer = () => xhr.respond(500, {});
+    await expectAsync(repo.create(base(), [PHOTO()])).toBeRejectedWithError(/HTTP 500/);
+
+    xhr.answer = () => xhr.respond(201, { data: {} });
+    await expectAsync(repo.create(base(), [PHOTO()])).toBeRejectedWithError(/id/);
   });
 
   describe('supportsAltaV1', () => {

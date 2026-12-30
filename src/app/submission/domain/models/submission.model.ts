@@ -132,6 +132,13 @@ export interface NewGraffiti {
   artistId?: string; // UUID
   latitude: number;
   longitude: number;
+  locationSource: LocationSource;
+  /**
+   * The person's own statement that the photos are theirs and show nobody
+   * recognisable. The server records it as such, so it is only ever sent when
+   * they made it: never filled in on their behalf.
+   */
+  declaredRights: boolean;
   state?: GraffitiState;
   description?: string;
 }

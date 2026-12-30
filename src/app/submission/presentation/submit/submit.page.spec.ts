@@ -7,10 +7,10 @@ import { SubmitPage } from './submit.page';
 import { MAP_TILES } from '../location-map/map-tiles';
 import { CameraPort } from '../../domain/ports/camera.port';
 import { GeolocationPort } from '../../domain/ports/geolocation.port';
-import { SubmissionRepository } from '../../domain/submission.repository';
+import { SubmissionRepository, UploadProgressListener } from '../../domain/submission.repository';
 import {
   Artist, CapturedPhoto, Coordinates, LocationError, LocationFailure, NewGraffiti,
-  PayloadTooLargeError,  PhotoReductionError, UPLOAD_LIMITS, ValidationError,
+  NetworkError, PayloadTooLargeError,  PhotoReductionError, UPLOAD_LIMITS, ValidationError,
 } from '../../domain/models/submission.model';
 import { CategoryRepository } from '../../../catalog/domain/category.repository';
 import { Category } from '../../../catalog/domain/category.model';
@@ -73,7 +73,12 @@ class FakeSubmissionRepository extends SubmissionRepository {
   failure: Error | null = null;
   sent: { graffiti: NewGraffiti; files: Blob[] }[] = [];
 
-  create(graffiti: NewGraffiti, files: Blob[]): Promise<string> {
+  onProgress?: UploadProgressListener;
+
+  create(
+    graffiti: NewGraffiti, files: Blob[], onProgress?: UploadProgressListener
+  ): Promise<string> {
+    this.onProgress = onProgress;
     this.sent.push({ graffiti, files });
     if (this.failure) return Promise.reject(this.failure);
     return Promise.resolve('a20c46cf-836b-42d8-9a96-67189aa8490f');
@@ -758,6 +763,58 @@ describe('SubmitPage', () => {
     });
   });
 
+  describe('the progress of the upload', () => {
+    async function publishing(): Promise<{ done: Promise<void>; fail: (e: Error) => void }> {
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await goTo(3);
+      let fail!: (e: Error) => void;
+      let report!: UploadProgressListener;
+      spyOn(submissions, 'create').and.callFake((_g, _f, onProgress) => {
+        report = onProgress!;
+        return new Promise<string>((_, reject) => (fail = reject));
+      });
+      const done = page.submit();
+      submissions.onProgress = report;
+      await settle();
+      return { done, fail };
+    }
+
+    function bar(): HTMLIonProgressBarElement | null {
+      return el.querySelector('ion-progress-bar');
+    }
+
+    it('shows the bytes sent over the total, then the wait for the server', async () => {
+      await publishing();
+      expect(bar()).toBeNull();
+
+      submissions.onProgress!({ sent: 250, total: 1000 });
+      await settle();
+      expect(bar()!.value).toBe(0.25);
+      expect(text('.submit__progress')).toBe('Enviando… 25 %');
+
+      submissions.onProgress!({ sent: 1000, total: 1000 });
+      await settle();
+      expect(text('.submit__progress')).toBe('Enviado. Guardando…');
+    });
+
+    it('takes the bar away when it fails, says so and keeps what was chosen', async () => {
+      const { done, fail } = await publishing();
+      submissions.onProgress!({ sent: 250, total: 1000 });
+
+      fail(new NetworkError());
+      await done;
+      await settle();
+
+      expect(bar()).toBeNull();
+      expect(text('.submit__error')).toContain('Revisá la conexión');
+      expect(page.photos().length).toBe(1);
+      expect(page.canSubmit()).toBeTrue();
+    });
+  });
+
   describe('server rejection', () => {
     /** The server said what is wrong with the selection; the person fixes that, not the form. */
     it('shows the server\'s reason on a 422 and keeps the selection', async () => {
@@ -808,8 +865,10 @@ describe('SubmitPage', () => {
       expect(submissions.sent[0].graffiti).toEqual({
         category: CATEGORIES[1].id,
         artistId: undefined,
-        latitude: HERE.latitude,
-        longitude: HERE.longitude,
+        latitude: jasmine.any(Number) as unknown as number,
+        longitude: jasmine.any(Number) as unknown as number,
+        locationSource: 'device',
+        declaredRights: false,
         state: undefined,
         description: undefined,
       });

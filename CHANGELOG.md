@@ -15,10 +15,13 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
 - **The form has three steps** (`alta-primera-version`): photos, location and
   publication. The location is picked on an OpenStreetMap map and has to be
   confirmed; it no longer needs the GPS.
-- **Observed state**, optional, with five new values.
+- **Observed state**, optional, with five new values, offered once the server
+  announces `alta-v1`.
 
 ### Added
 - **Privacy notice**, linked from the form and the profile.
+- **Upload progress bar** when publishing. Coordinates are sent with four
+  decimals, with where they came from and the photos' order.
 
 ### Fixed
 - **A request too large** is told apart from a lost connection when the server
