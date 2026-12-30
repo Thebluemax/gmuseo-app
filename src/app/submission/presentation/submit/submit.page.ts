@@ -168,7 +168,7 @@ export class SubmitPage implements OnInit {
     const tooBig = captured.length - sized.length;
     if (tooBig > 0) {
       problems.push(
-        `${tooBig === 1 ? 'Una foto supera' : `${tooBig} fotos superan`} el máximo de ${formatMb(maxBytesPerFile)} por foto y no se añadió${tooBig === 1 ? '' : 'eron'}.`
+        `${tooBig === 1 ? 'Una foto supera' : `${tooBig} fotos superan`} el máximo de ${formatMb(maxBytesPerFile)} por foto y no se añadió${tooBig === 1 ? '. Elegí otra.' : 'eron. Elegí otras.'}`
       );
     }
 

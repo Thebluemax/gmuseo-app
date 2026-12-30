@@ -382,7 +382,9 @@ describe('SubmitPage', () => {
       await takePhotos(photo(1), photo(2, UPLOAD_LIMITS.maxBytesPerFile + 1), photo(3));
 
       expect(page.photos().map((p) => p.previewUrl)).toEqual(['blob:test/photo-1', 'blob:test/photo-3']);
-      expect(text('.submit__photos-error')).toContain('4 MB');
+      expect(text('.submit__photos-error')).toBe(
+        'Una foto supera el máximo de 4 MB por foto y no se añadió. Elegí otra.'
+      );
       expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test/photo-2');
     });
 
