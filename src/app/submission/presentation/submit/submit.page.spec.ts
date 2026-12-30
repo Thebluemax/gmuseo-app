@@ -47,10 +47,17 @@ class FakeGeolocation extends GeolocationPort {
   /** When set, requests stay unanswered until the test resolves them, in any order. */
   held = false;
   pending: ((position: Coordinates) => void)[] = [];
+  /** Fails the held request at the same index as in `pending`. */
+  failing: ((error: LocationError) => void)[] = [];
 
   getCurrentPosition(): Promise<Coordinates> {
     this.calls++;
-    if (this.held) return new Promise((resolve) => this.pending.push(resolve));
+    if (this.held) {
+      return new Promise((resolve, reject) => {
+        this.pending.push(resolve);
+        this.failing.push(reject);
+      });
+    }
     if (this.failure) return Promise.reject(new LocationError(this.failure));
     return Promise.resolve(HERE);
   }
@@ -307,6 +314,23 @@ describe('SubmitPage', () => {
       geolocation.pending[1](THERE);
       await settle();
       expect(page.coordinates()).toEqual(THERE);
+      expect(page.canSubmit()).toBeTrue();
+    });
+
+    it('keeps the newer position when an older request fails late', async () => {
+      await filled();
+      geolocation.held = true;
+      void page.locate();
+      void page.locate();
+
+      geolocation.pending[1](THERE);
+      await settle();
+      geolocation.failing[0](new LocationError('timeout'));
+      await settle();
+
+      expect(page.coordinates()).toEqual(THERE);
+      expect(page.locationFailure()).toBeNull();
+      expect(el.querySelector('.submit__location-error')).toBeNull();
       expect(page.canSubmit()).toBeTrue();
     });
 
