@@ -17,10 +17,7 @@ export abstract class SubmissionRepository {
   abstract create(
     graffiti: NewGraffiti, files: Blob[], onProgress?: UploadProgressListener
   ): Promise<string>;
-  /**
-   * Whether the server announces `alta-v1`. `false` also when it cannot be
-   * asked: an unknown server is treated as the previous one.
-   */
+  /** Whether the server announces `alta-v1`. Rejects when it cannot be asked. */
   abstract supportsAltaV1(): Promise<boolean>;
   /** The first page of the artists whose name contains `search`. */
   abstract searchArtists(search: string): Promise<Artist[]>;

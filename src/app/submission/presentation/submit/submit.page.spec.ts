@@ -92,8 +92,12 @@ class FakeSubmissionRepository extends SubmissionRepository {
   }
 
   altaV1 = true;
+  versionFailure: Error | null = null;
+  versionChecks = 0;
 
   supportsAltaV1(): Promise<boolean> {
+    this.versionChecks++;
+    if (this.versionFailure) return Promise.reject(this.versionFailure);
     return Promise.resolve(this.altaV1);
   }
 
@@ -676,6 +680,38 @@ describe('SubmitPage', () => {
       await page.submit();
 
       expect(submissions.sent[0].graffiti.state).toBeUndefined();
+    });
+
+    it('publishes when the server could never be asked', async () => {
+      submissions.versionFailure = new Error('down');
+      await filled();
+
+      expect(el.querySelector('.submit__api-error')).toBeNull();
+      expect(page.canSubmit()).toBeTrue();
+    });
+
+    it('warns and blocks publishing when it can no longer be asked, until it answers', async () => {
+      await filled();
+      page.graffitiState.set('covered');
+      page.artist.set({ name: 'Nueva' });
+      submissions.versionFailure = new Error('down');
+
+      page.ionViewWillEnter();
+      await settle();
+
+      expect(text('.submit__api-error ion-note')).toBe('No pudimos comprobar la versión de la API.');
+      expect((submitButton() as HTMLIonButtonElement).disabled).toBeTrue();
+      await page.submit();
+      expect(submissions.sent.length).toBe(0);
+
+      submissions.versionFailure = null;
+      (el.querySelector('.submit__api-error ion-button') as HTMLElement).click();
+      await settle();
+      expect(el.querySelector('.submit__api-error')).toBeNull();
+      await page.submit();
+
+      expect(submissions.sent[0].graffiti.state).toBe('covered');
+      expect(submissions.sent[0].graffiti.artistName).toBe('Nueva');
     });
 
     it('offers it once the server announces alta-v1', async () => {

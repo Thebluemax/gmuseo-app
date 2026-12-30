@@ -127,6 +127,13 @@
       Aviso de privacidad
     </ion-button>
 
+    @if (apiUnchecked()) {
+      <div class="submit__api-error" role="alert">
+        <ion-note color="danger" class="hint">No pudimos comprobar la versión de la API.</ion-note>
+        <ion-button size="small" fill="outline" (click)="checkApi()">Reintentar</ion-button>
+      </div>
+    }
+
     @if (missing().length > 0) {
       <ion-note class="hint submit__missing">Falta: {{ missing().join(', ') }}.</ion-note>
     }

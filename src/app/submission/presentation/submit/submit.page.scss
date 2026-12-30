@@ -120,7 +120,8 @@ ion-content {
   color: var(--ion-color-danger);
 }
 
-.submit__catalogue-error {
+.submit__catalogue-error,
+.submit__api-error {
   display: flex;
   flex-direction: column;
   gap: 8px;

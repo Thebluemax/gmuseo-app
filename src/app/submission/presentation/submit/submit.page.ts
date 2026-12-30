@@ -85,6 +85,11 @@ export class SubmitPage implements OnInit {
    */
   readonly altaV1 = signal(false);
   private checkingApi = false;
+  /**
+   * The server had announced `alta-v1` and can no longer be asked. Publishing
+   * waits: the state and the artist on offer must not be dropped unsaid.
+   */
+  readonly apiUnchecked = signal(false);
 
   readonly categoryId = signal('');
   /** Optional, and `null` for unknown authorship. */
@@ -152,7 +157,9 @@ export class SubmitPage implements OnInit {
     return missing;
   });
 
-  readonly canSubmit = computed(() => this.missing().length === 0 && !this.submitting());
+  readonly canSubmit = computed(
+    () => this.missing().length === 0 && !this.apiUnchecked() && !this.submitting()
+  );
 
   constructor() {
     addIcons({ cameraOutline, locationOutline, closeOutline, arrowBackOutline });
@@ -174,11 +181,18 @@ export class SubmitPage implements OnInit {
     if (this.step() === 2) this.locateIfUnknown();
   }
 
-  private async checkApi(): Promise<void> {
+  /** A server never known to have `alta-v1` is treated as the previous one. */
+  async checkApi(): Promise<void> {
     if (this.checkingApi) return;
     this.checkingApi = true;
-    this.altaV1.set(await this.submissions.supportsAltaV1());
-    this.checkingApi = false;
+    try {
+      this.altaV1.set(await this.submissions.supportsAltaV1());
+      this.apiUnchecked.set(false);
+    } catch {
+      this.apiUnchecked.set(this.altaV1());
+    } finally {
+      this.checkingApi = false;
+    }
   }
 
   /**

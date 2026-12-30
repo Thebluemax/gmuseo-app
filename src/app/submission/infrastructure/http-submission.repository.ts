@@ -94,14 +94,10 @@ export class HttpSubmissionRepository extends SubmissionRepository {
   }
 
   async supportsAltaV1(): Promise<boolean> {
-    try {
-      const res = await firstValueFrom(
-        this.http.get<{ data?: { features?: string[] } }>(`${this.baseUrl}/v1/version`)
-      );
-      return res.data?.features?.includes('alta-v1') ?? false;
-    } catch {
-      return false;
-    }
+    const res = await firstValueFrom(
+      this.http.get<{ data?: { features?: string[] } }>(`${this.baseUrl}/v1/version`)
+    );
+    return res.data?.features?.includes('alta-v1') ?? false;
   }
 
   searchArtists(search: string): Promise<Artist[]> {

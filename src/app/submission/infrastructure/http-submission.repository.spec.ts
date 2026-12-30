@@ -220,8 +220,8 @@ describe('HttpSubmissionRepository', () => {
       expect(await answer({ data: { app: '1', api: 'v1' } })).toBeFalse();
     });
 
-    it('is false when the server cannot be asked', async () => {
-      expect(await answer(null, 500)).toBeFalse();
+    it('rejects when the server cannot be asked', async () => {
+      await expectAsync(answer(null, 500)).toBeRejected();
     });
   });
 
