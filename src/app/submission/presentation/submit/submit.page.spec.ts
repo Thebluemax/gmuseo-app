@@ -925,6 +925,34 @@ describe('SubmitPage', () => {
       await page.submit();
       expect(submissions.sent.length).toBe(1);
     });
+
+    it('holds publishing and says so during a retry too', async () => {
+      spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      store.saved = true;
+      submissions.versionFailure = new Error('down');
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+
+      submissions.versionFailure = null;
+      submissions.versionHeld = true;
+      (el.querySelector('.submit__api-error ion-button') as HTMLElement).click();
+      await settle();
+      await page.submit();
+
+      expect(submissions.sent.length).toBe(0);
+      expect((el.querySelector('.submit__publish') as HTMLIonButtonElement).disabled).toBeTrue();
+      expect(text('.submit__api-checking')).toBe('Comprobando la versión del servidor…');
+      expect(el.querySelector('.submit__api-error')).toBeNull();
+
+      submissions.answerVersion(true);
+      await settle();
+      await page.submit();
+
+      expect(submissions.sent.length).toBe(1);
+    });
   });
 
   describe('the artist', () => {
