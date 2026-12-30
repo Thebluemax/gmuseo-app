@@ -176,6 +176,21 @@ describe('SubmitPage, opened again', () => {
     expect((host().querySelector('.submit__declaration') as HTMLIonCheckboxElement).checked).toBeTrue();
   });
 
+  /** Nobody can agree to a sentence cut off with an ellipsis. */
+  it('shows the whole declaration on a phone', async () => {
+    const page = await draft();
+    page.goTo(3);
+    await settle();
+
+    const checkbox = host().querySelector('.submit__declaration') as HTMLElement;
+    checkbox.style.width = '280px';
+    await settle();
+    const label = checkbox.shadowRoot!.querySelector('[part="label"]') as HTMLElement;
+
+    expect(label.clientWidth).toBeGreaterThan(0);
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+  });
+
   it('asks for the position again when coming back to the map without one', async () => {
     locate.and.callFake(() => Promise.reject(new LocationError('unavailable')));
     await open('/tabs/submit');
