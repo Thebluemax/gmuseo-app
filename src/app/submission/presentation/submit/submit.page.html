@@ -2,7 +2,7 @@
   <div class="submit">
   <!-- Minimalist, theme-aware top bar -->
   <header class="topbar">
-    <button type="button" class="topbar__back" (click)="back()" aria-label="Volver">
+    <button type="button" class="topbar__back" (click)="back()" [disabled]="submitting()" aria-label="Volver">
       <ion-icon name="arrow-back-outline"></ion-icon>
     </button>
     <h1 class="topbar__title">Nuevo graffiti</h1>

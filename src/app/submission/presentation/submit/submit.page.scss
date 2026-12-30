@@ -21,6 +21,11 @@ ion-content {
     color: var(--ion-text-color, #000);
     font-size: 22px;
     cursor: pointer;
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
   }
 
   &__title {

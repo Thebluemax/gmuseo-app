@@ -645,6 +645,34 @@ describe('SubmitPage', () => {
     });
   });
 
+  describe('while publishing', () => {
+    it('disables the top arrow, so the step cannot change under the upload', async () => {
+      // There are no routes here: leaving after a publish is not under test.
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await goTo(3);
+      let finish!: (id: string) => void;
+      spyOn(submissions, 'create').and.returnValue(new Promise((resolve) => (finish = resolve)));
+      const arrow = el.querySelector('.topbar__back') as HTMLButtonElement;
+
+      const publishing = page.submit();
+      await settle();
+      expect(arrow.disabled).toBeTrue();
+      arrow.click();
+      await settle();
+      expect(page.step()).toBe(3);
+      expect(navigate).not.toHaveBeenCalled();
+
+      finish('new-id');
+      await publishing;
+      await settle();
+      expect(arrow.disabled).toBeFalse();
+    });
+  });
+
   describe('server rejection', () => {
     /** The server said what is wrong with the selection; the person fixes that, not the form. */
     it('shows the server\'s reason on a 422 and keeps the selection', async () => {
