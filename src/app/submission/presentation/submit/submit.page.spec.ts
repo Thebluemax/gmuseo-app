@@ -112,8 +112,13 @@ class FakeSubmissionRepository extends SubmissionRepository {
   versionFailure: Error | null = null;
   versionChecks = 0;
 
+  /** When set, the check stays unanswered until the test answers it. */
+  versionHeld = false;
+  answerVersion: (altaV1: boolean) => void = () => {};
+
   supportsAltaV1(): Promise<boolean> {
     this.versionChecks++;
+    if (this.versionHeld) return new Promise((resolve) => (this.answerVersion = resolve));
     if (this.versionFailure) return Promise.reject(this.versionFailure);
     return Promise.resolve(this.altaV1);
   }
@@ -810,6 +815,32 @@ describe('SubmitPage', () => {
       await settle();
 
       expect(el.querySelector('.submit__state')).not.toBeNull();
+    });
+  });
+
+  describe('while the server version is being checked', () => {
+    it('holds publishing and says so until the answer arrives', async () => {
+      spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      submissions.versionHeld = true;
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+
+      await page.submit();
+      await settle();
+
+      expect(submissions.sent.length).toBe(0);
+      expect((el.querySelector('.submit__publish') as HTMLIonButtonElement).disabled).toBeTrue();
+      expect(text('.submit__api-checking')).toBe('Comprobando la versión del servidor…');
+
+      submissions.answerVersion(true);
+      await settle();
+
+      expect(el.querySelector('.submit__api-checking')).toBeNull();
+      await page.submit();
+      expect(submissions.sent.length).toBe(1);
     });
   });
 

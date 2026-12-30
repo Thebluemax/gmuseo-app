@@ -85,7 +85,8 @@ export class SubmitPage implements OnInit {
    * search, not offered.
    */
   readonly altaV1 = signal(false);
-  private checkingApi = false;
+  /** The server is being asked: publishing waits, what to send is not known. */
+  readonly checkingApi = signal(false);
   /**
    * The server had announced `alta-v1` and can no longer be asked. Publishing
    * waits: the state and the artist on offer must not be dropped unsaid.
@@ -164,7 +165,12 @@ export class SubmitPage implements OnInit {
   });
 
   readonly canSubmit = computed(
-    () => this.missing().length === 0 && this.reducing() === 0 && !this.apiUnchecked() && !this.submitting()
+    () =>
+      this.missing().length === 0 &&
+      this.reducing() === 0 &&
+      !this.checkingApi() &&
+      !this.apiUnchecked() &&
+      !this.submitting()
   );
 
   constructor() {
@@ -189,15 +195,15 @@ export class SubmitPage implements OnInit {
 
   /** A server never known to have `alta-v1` is treated as the previous one. */
   async checkApi(): Promise<void> {
-    if (this.checkingApi) return;
-    this.checkingApi = true;
+    if (this.checkingApi()) return;
+    this.checkingApi.set(true);
     try {
       this.altaV1.set(await this.submissions.supportsAltaV1());
       this.apiUnchecked.set(false);
     } catch {
       this.apiUnchecked.set(this.altaV1());
     } finally {
-      this.checkingApi = false;
+      this.checkingApi.set(false);
     }
   }
 

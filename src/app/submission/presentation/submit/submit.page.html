@@ -137,7 +137,9 @@
       Aviso de privacidad
     </ion-button>
 
-    @if (apiUnchecked()) {
+    @if (checkingApi()) {
+      <ion-note class="hint submit__api-checking" role="status">Comprobando la versión del servidor…</ion-note>
+    } @else if (apiUnchecked()) {
       <div class="submit__api-error" role="alert">
         <ion-note color="danger" class="hint">No pudimos comprobar la versión de la API.</ion-note>
         <ion-button size="small" fill="outline" (click)="checkApi()">Reintentar</ion-button>
