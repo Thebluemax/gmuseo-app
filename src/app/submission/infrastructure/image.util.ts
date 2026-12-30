@@ -5,7 +5,7 @@
  */
 export async function compressImage(
   file: Blob,
-  maxDim = 1600,
+  maxDim = 2048,
   quality = 0.8
 ): Promise<Blob> {
   try {
