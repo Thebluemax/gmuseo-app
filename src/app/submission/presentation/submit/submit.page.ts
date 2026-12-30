@@ -103,11 +103,15 @@ export class SubmitPage implements OnInit {
   readonly error = signal<string | null>(null);
 
   /**
-   * Which position request is the current one. A newer request, a choice of the
-   * person, or emptying the form supersedes the ones in flight: their answers
-   * are dropped.
+   * Which position request is the current one. A newer request or emptying the
+   * form supersedes the ones in flight: their answers are dropped.
    */
   private locationRequest = 0;
+  /**
+   * Counts the person's choices on the map. A reading asked for before the last
+   * one is still shown as the device's position, but no longer moves the map.
+   */
+  private choices = 0;
 
   /** What still has to be in before sending, in the order the form shows it. */
   readonly missing = computed(() => {
@@ -229,13 +233,17 @@ export class SubmitPage implements OnInit {
    */
   async locate(requested = false): Promise<void> {
     const request = ++this.locationRequest;
+    const choices = this.choices;
     this.locating.set(true);
     this.locationFailure.set(null);
     try {
       const position = await this.geolocation.getCurrentPosition();
       if (request !== this.locationRequest) return;
       this.deviceLocation.set(position);
-      if (requested || (this.pointSource() !== 'manual' && !this.confirmed())) {
+      const chosen = requested
+        ? choices !== this.choices
+        : this.pointSource() === 'manual' || !!this.confirmed();
+      if (!chosen) {
         this.mapView.set({ ...position, zoom: STREET_ZOOM });
         this.pointSource.set('device');
         this.confirmed.set(null);
@@ -261,7 +269,7 @@ export class SubmitPage implements OnInit {
   onMapChange({ view, moved }: MapChange): void {
     this.mapView.set(view);
     if (!moved) return;
-    this.dropPendingLocation();
+    this.choices++;
     this.pointSource.set('manual');
     this.confirmed.set(null);
   }
@@ -270,10 +278,11 @@ export class SubmitPage implements OnInit {
     const source = this.pointSource();
     if (!source) return;
     const { latitude, longitude } = this.mapView();
-    this.dropPendingLocation();
+    this.choices++;
     this.confirmed.set({ coordinates: { latitude, longitude }, source });
   }
 
+  /** For emptying the form: nothing asked for before matters any more. */
   private dropPendingLocation(): void {
     this.locationRequest++;
     this.locating.set(false);

@@ -395,6 +395,37 @@ describe('SubmitPage', () => {
 
       expect(page.mapView()).toEqual({ ...THERE, zoom: 17 });
       expect(page.pointSource()).toBe('manual');
+      expect(page.deviceLocation()).toEqual(HERE);
+      expect(page.locating()).toBeFalse();
+    });
+
+    it('still paints the device when the point was confirmed before the first reading', async () => {
+      geolocation.held = true;
+      await render();
+      await goTo(2);
+
+      await moveMap(THERE);
+      page.confirmLocation();
+      geolocation.pending[0](HERE);
+      await settle();
+
+      expect(page.deviceLocation()).toEqual(HERE);
+      expect(el.querySelector('.map__device')).not.toBeNull();
+      expect(page.confirmed()).toEqual({ coordinates: THERE, source: 'manual' });
+    });
+
+    it('does not move the map to a requested position once the person has moved it', async () => {
+      await render();
+      await goTo(2);
+      geolocation.held = true;
+      void page.locate(true);
+
+      await moveMap(THERE);
+      geolocation.pending[0](HERE);
+      await settle();
+
+      expect(page.mapView()).toEqual({ ...THERE, zoom: 17 });
+      expect(page.pointSource()).toBe('manual');
     });
 
     it('is not touched by adding a photo or changing step', async () => {
