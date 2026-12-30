@@ -220,6 +220,22 @@ describe('HttpSubmissionRepository', () => {
       expect(await answer({ data: { app: '1', api: 'v1' } })).toBeFalse();
     });
 
+    it('gives up after five seconds without an answer', async () => {
+      jasmine.clock().install();
+      try {
+        const pending = repo.supportsAltaV1();
+        const request = http.expectOne(`${BASE_URL}/v1/version`);
+        jasmine.clock().tick(4999);
+        expect(request.cancelled).toBeFalse();
+        jasmine.clock().tick(2);
+
+        await expectAsync(pending).toBeRejected();
+        expect(request.cancelled).toBeTrue();
+      } finally {
+        jasmine.clock().uninstall();
+      }
+    });
+
     it('rejects when the server cannot be asked', async () => {
       await expectAsync(answer(null, 500)).toBeRejected();
     });

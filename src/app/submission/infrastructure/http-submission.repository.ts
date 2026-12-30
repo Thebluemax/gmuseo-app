@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { firstValueFrom, map } from 'rxjs';
+import { firstValueFrom, map, timeout } from 'rxjs';
 import { SubmissionRepository, UploadProgressListener } from '../domain/submission.repository';
 import {
   Artist, NetworkError, NewGraffiti, PayloadTooLargeError, UnauthorizedError, ValidationError,
@@ -12,6 +12,9 @@ import { UPLOAD_REQUEST } from './upload-request';
 interface CreatedGraffiti {
   id: string;
 }
+
+/** How long the version check waits before counting as unanswered. */
+export const VERSION_TIMEOUT_MS = 5000;
 
 interface ArtistDto {
   id: string;
@@ -95,7 +98,9 @@ export class HttpSubmissionRepository extends SubmissionRepository {
 
   async supportsAltaV1(): Promise<boolean> {
     const res = await firstValueFrom(
-      this.http.get<{ data?: { features?: string[] } }>(`${this.baseUrl}/v1/version`)
+      this.http
+        .get<{ data?: { features?: string[] } }>(`${this.baseUrl}/v1/version`)
+        .pipe(timeout(VERSION_TIMEOUT_MS))
     );
     return res.data?.features?.includes('alta-v1') ?? false;
   }

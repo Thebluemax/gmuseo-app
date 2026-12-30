@@ -714,6 +714,20 @@ describe('SubmitPage', () => {
       expect(submissions.sent[0].graffiti.artistName).toBe('Nueva');
     });
 
+    /** A check that ran out of time must not leave the next one unasked. */
+    it('asks again after a check that failed', async () => {
+      submissions.versionFailure = new Error('timeout');
+      await filled();
+      const before = submissions.versionChecks;
+      submissions.versionFailure = null;
+
+      page.ionViewWillEnter();
+      await settle();
+
+      expect(submissions.versionChecks).toBe(before + 1);
+      expect(el.querySelector('.submit__state')).not.toBeNull();
+    });
+
     it('offers it once the server announces alta-v1', async () => {
       submissions.altaV1 = false;
       await filled();
