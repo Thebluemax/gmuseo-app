@@ -1500,6 +1500,49 @@ describe('SubmitPage', () => {
     });
   });
 
+  describe('an upload that gets no answer', () => {
+    /** As the browser: `ontimeout` only fires on a request that set a `timeout`. */
+    it('ends at the timeout, stops being under way and can be retried', async () => {
+      const xhr = {
+        upload: {},
+        timeout: 0,
+        ontimeout: null as (() => void) | null,
+        open: () => {},
+        setRequestHeader: () => {},
+        send: () => {},
+      };
+      TestBed.configureTestingModule({
+        providers: [
+          HttpSubmissionRepository,
+          provideHttpClient(),
+          { provide: API_BASE_URL, useValue: '/api' },
+          { provide: SecureTokenStorage, useValue: { getAccessToken: () => Promise.resolve(null) } },
+          { provide: UPLOAD_REQUEST, useValue: () => xhr },
+        ],
+      });
+      await render();
+      const real = TestBed.inject(HttpSubmissionRepository);
+      spyOn(submissions, 'create').and.callFake((g, f, p) => real.create(g, f, p));
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+
+      const publishing = page.submit();
+      await settle();
+      expect(page.submitting()).toBeTrue();
+
+      expect(xhr.timeout).toBe(300_000);
+      if (xhr.timeout > 0) xhr.ontimeout!();
+      await settle();
+
+      expect(page.submitting()).toBeFalse();
+      await publishing;
+      expect(text('.submit__error')).toContain('No se pudo enviar');
+      expect(page.canSubmit()).toBeTrue();
+    });
+  });
+
   describe('server rejection', () => {
     /** The server said what is wrong with the selection; the person fixes that, not the form. */
     it('shows the server\'s reason on a 422 and keeps the selection', async () => {

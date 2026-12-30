@@ -16,6 +16,12 @@ interface CreatedGraffiti {
 /** How long the version check waits before counting as unanswered. */
 export const VERSION_TIMEOUT_MS = 5000;
 
+/**
+ * The whole upload, body and answer: 30 MB at about 1 Mbit/s. Without it a
+ * request nobody answers leaves the form publishing for good.
+ */
+export const UPLOAD_TIMEOUT_MS = 300_000;
+
 interface ArtistDto {
   id: string;
   name: string;
@@ -60,6 +66,7 @@ export class HttpSubmissionRepository extends SubmissionRepository {
     return new Promise<string>((resolve, reject) => {
       let total = 0;
       xhr.open('POST', `${this.baseUrl}/v1/graffitis`);
+      xhr.timeout = UPLOAD_TIMEOUT_MS;
       xhr.setRequestHeader('Accept', 'application/json');
       if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
 
