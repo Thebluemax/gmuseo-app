@@ -14,7 +14,7 @@ describe('CreateGraffitiUseCase', () => {
     });
   });
 
-  it('rounds latitude and longitude to four decimals', async () => {
+  it('sends the confirmed latitude and longitude exactly', async () => {
     await TestBed.inject(CreateGraffitiUseCase).execute({
       category: 'c',
       location: { coordinates: { latitude: 41.387456, longitude: -3.703794 }, source: 'manual' },
@@ -23,8 +23,8 @@ describe('CreateGraffitiUseCase', () => {
     });
 
     const [graffiti] = create.calls.mostRecent().args;
-    expect(graffiti.latitude).toBe(41.3875);
-    expect(graffiti.longitude).toBe(-3.7038);
+    expect(graffiti.latitude).toBe(41.387456);
+    expect(graffiti.longitude).toBe(-3.703794);
     expect(graffiti.locationSource).toBe('manual');
   });
 });

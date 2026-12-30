@@ -27,8 +27,8 @@ export class CreateGraffitiUseCase {
         category: input.category,
         artistId: input.artist?.id,
         artistName: input.artist && !input.artist.id ? input.artist.name : undefined,
-        latitude: toFourDecimals(coordinates.latitude),
-        longitude: toFourDecimals(coordinates.longitude),
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
         locationSource: source,
         declaredRights: input.declaredRights,
         state: input.state,
@@ -38,9 +38,4 @@ export class CreateGraffitiUseCase {
       onProgress
     );
   }
-}
-
-/** About 11 m: what leaves the device, by the person's decision. */
-function toFourDecimals(degrees: number): number {
-  return Math.round(degrees * 1e4) / 1e4;
 }
