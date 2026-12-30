@@ -19,6 +19,8 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
   announces `alta-v1`.
 
 ### Added
+- **Declaration of rights**: publishing needs the person to tick that the photos
+  are theirs and show nobody recognisable.
 - **Privacy notice**, linked from the form and the profile.
 - **Upload progress bar** when publishing. Coordinates are sent with four
   decimals, with where they came from and the photos' order.

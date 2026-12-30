@@ -113,6 +113,14 @@
       <ion-note color="danger" class="hint submit__photos-error" role="alert">{{ message }}</ion-note>
     }
 
+    <ion-checkbox
+      class="submit__declaration ion-text-wrap"
+      labelPlacement="end"
+      justify="start"
+      [checked]="declaredRights()"
+      (ionChange)="declaredRights.set($event.detail.checked)">
+      Confirmo que las fotos son mías y no muestran a personas reconocibles.
+    </ion-checkbox>
     <ion-button size="small" fill="clear" class="submit__privacy" routerLink="/tabs/submit/privacy">
       Aviso de privacidad
     </ion-button>

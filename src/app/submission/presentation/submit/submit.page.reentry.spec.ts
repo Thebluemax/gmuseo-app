@@ -114,6 +114,7 @@ describe('SubmitPage, opened again', () => {
     page.goTo(2);
     await settle();
     page.confirmLocation();
+    page.declaredRights.set(true);
     await settle();
   }
 
@@ -172,6 +173,7 @@ describe('SubmitPage, opened again', () => {
     expect(page.photos().length).toBe(1);
     expect(page.categoryId()).toBe(CATEGORY.id);
     expect(page.confirmed()?.coordinates).toEqual(FIRST);
+    expect((host().querySelector('.submit__declaration') as HTMLIonCheckboxElement).checked).toBeTrue();
   });
 
   it('asks for the position again when coming back to the map without one', async () => {

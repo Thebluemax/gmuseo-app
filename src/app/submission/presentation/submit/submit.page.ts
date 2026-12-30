@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
   IonContent, IonItem, IonSelect, IonSelectOption,
-  IonButton, IonIcon, IonText, IonSpinner, IonNote, IonProgressBar,
+  IonButton, IonIcon, IonText, IonSpinner, IonNote, IonProgressBar, IonCheckbox,
   ToastController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
@@ -56,7 +56,7 @@ const STREET_ZOOM = 17;
   standalone: true,
   imports: [
     IonContent, IonItem, IonSelect, IonSelectOption,
-    IonButton, IonIcon, IonText, IonSpinner, IonNote, IonProgressBar,
+    IonButton, IonIcon, IonText, IonSpinner, IonNote, IonProgressBar, IonCheckbox,
     FormsModule, RouterLink, LocationMapComponent,
   ],
 })
@@ -112,7 +112,7 @@ export class SubmitPage implements OnInit {
 
   /**
    * Whether the person declared the photos are theirs and show nobody. Only
-   * they can set it; the checkbox comes with task 3.5.
+   * their tick on the checkbox sets it, and publishing needs it.
    */
   readonly declaredRights = signal(false);
 
@@ -145,6 +145,7 @@ export class SubmitPage implements OnInit {
     if (this.photos().length === 0) missing.push('al menos una foto');
     if (!this.categoryId()) missing.push('la categoría');
     if (!this.confirmed()) missing.push('la ubicación');
+    if (!this.declaredRights()) missing.push('la declaración de derechos');
     return missing;
   });
 

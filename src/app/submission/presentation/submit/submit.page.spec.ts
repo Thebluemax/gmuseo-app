@@ -187,6 +187,14 @@ describe('SubmitPage', () => {
     await settle();
   }
 
+  /** The person ticks, or unticks, the declaration on the last step. */
+  async function declare(checked = true): Promise<void> {
+    await goTo(3);
+    el.querySelector('.submit__declaration')!
+      .dispatchEvent(new CustomEvent('ionChange', { detail: { checked } }));
+    await settle();
+  }
+
   function confirmButton(): HTMLIonButtonElement {
     return el.querySelector('.submit__confirm') as HTMLIonButtonElement;
   }
@@ -228,6 +236,7 @@ describe('SubmitPage', () => {
       await render();
       page.categoryId.set(CATEGORIES[0].id);
       await confirmLocation();
+      await declare();
       await goTo(3);
 
       expect(page.canSubmit()).toBeFalse();
@@ -239,6 +248,7 @@ describe('SubmitPage', () => {
       await render();
       await takePhotos(photo(1));
       await confirmLocation();
+      await declare();
       await goTo(3);
 
       expect(page.canSubmit()).toBeFalse();
@@ -250,21 +260,84 @@ describe('SubmitPage', () => {
       await render();
       await takePhotos(photo(1));
       page.categoryId.set(CATEGORIES[0].id);
-      await goTo(3);
+      await declare();
 
       expect(page.canSubmit()).toBeFalse();
       expect(text('.submit__missing')).toBe('Falta: la ubicación.');
     });
 
-    it('is enabled once a photo, a category and the position are all in', async () => {
+    it('is enabled once a photo, a category, the position and the declaration are all in', async () => {
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+      await goTo(3);
+
+      expect(page.canSubmit()).toBeTrue();
+      expect(el.querySelector('.submit__missing')).toBeNull();
+    });
+  });
+
+  describe('the declaration of rights', () => {
+    function checkbox(): HTMLIonCheckboxElement {
+      return el.querySelector('.submit__declaration') as HTMLIonCheckboxElement;
+    }
+
+    async function allButTheDeclaration(): Promise<void> {
+      // There are no routes here: leaving after a publish is not under test.
+      spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
       await render();
       await takePhotos(photo(1));
       page.categoryId.set(CATEGORIES[0].id);
       await confirmLocation();
       await goTo(3);
+    }
 
+    it('shows the approved text, unticked', async () => {
+      await allButTheDeclaration();
+
+      expect(checkbox().textContent?.trim())
+        .toBe('Confirmo que las fotos son mías y no muestran a personas reconocibles.');
+      expect(checkbox().checked).toBeFalse();
+      expect(page.declaredRights()).toBeFalse();
+    });
+
+    it('blocks publishing and says so while it is not ticked', async () => {
+      await allButTheDeclaration();
+
+      expect(text('.submit__missing')).toBe('Falta: la declaración de derechos.');
+      expect((submitButton() as HTMLIonButtonElement).disabled).toBeTrue();
+      await page.submit();
+      expect(submissions.sent.length).toBe(0);
+    });
+
+    it('is blocked again when the tick is taken back', async () => {
+      await allButTheDeclaration();
+      await declare();
       expect(page.canSubmit()).toBeTrue();
-      expect(el.querySelector('.submit__missing')).toBeNull();
+
+      await declare(false);
+
+      expect(page.canSubmit()).toBeFalse();
+    });
+
+    it('is sent once the person ticks it', async () => {
+      await allButTheDeclaration();
+      await declare();
+
+      await page.submit();
+
+      expect(submissions.sent[0].graffiti.declaredRights).toBeTrue();
+    });
+
+    it('starts unticked again for the next graffiti', async () => {
+      await allButTheDeclaration();
+      await declare();
+
+      await page.submit();
+
+      expect(page.declaredRights()).toBeFalse();
     });
   });
 
@@ -497,6 +570,7 @@ describe('SubmitPage', () => {
       await takePhotos(photo(1));
       page.categoryId.set(CATEGORIES[0].id);
       await confirmLocation();
+      await declare();
       let finish!: (id: string) => void;
       spyOn(submissions, 'create').and.returnValue(new Promise((resolve) => (finish = resolve)));
       const publishing = page.submit();
@@ -567,6 +641,7 @@ describe('SubmitPage', () => {
       await takePhotos(photo(1));
       page.categoryId.set(CATEGORIES[0].id);
       await confirmLocation();
+      await declare();
       await goTo(3);
     }
 
@@ -619,6 +694,7 @@ describe('SubmitPage', () => {
       await takePhotos(photo(1));
       page.categoryId.set(CATEGORIES[0].id);
       await confirmLocation();
+      await declare();
       await goTo(3);
     }
 
@@ -743,6 +819,7 @@ describe('SubmitPage', () => {
       await takePhotos(photo(1));
       page.categoryId.set(CATEGORIES[0].id);
       await confirmLocation();
+      await declare();
       await goTo(3);
       let finish!: (id: string) => void;
       spyOn(submissions, 'create').and.returnValue(new Promise((resolve) => (finish = resolve)));
@@ -777,6 +854,7 @@ describe('SubmitPage', () => {
       (el.querySelector('.submit__use-device') as HTMLElement).click();
       await settle();
       await confirmLocation();
+      await declare();
       await page.submit();
 
       expect(submissions.sent[0].graffiti.locationSource).toBe('device');
@@ -791,6 +869,7 @@ describe('SubmitPage', () => {
       await goTo(2);
       await moveMap(THERE);
       await confirmLocation();
+      await declare();
 
       await page.submit();
 
@@ -804,6 +883,7 @@ describe('SubmitPage', () => {
       await takePhotos(photo(1));
       page.categoryId.set(CATEGORIES[0].id);
       await confirmLocation();
+      await declare();
       await goTo(3);
       let fail!: (e: Error) => void;
       let report!: UploadProgressListener;
@@ -861,6 +941,7 @@ describe('SubmitPage', () => {
       await takePhotos(photo(1), photo(2));
       page.categoryId.set(CATEGORIES[0].id);
       await confirmLocation();
+      await declare();
 
       await page.submit();
       await goTo(3);
@@ -878,6 +959,7 @@ describe('SubmitPage', () => {
       await takePhotos(photo(1), photo(2));
       page.categoryId.set(CATEGORIES[0].id);
       await confirmLocation();
+      await declare();
 
       await page.submit();
       await goTo(3);
@@ -893,6 +975,7 @@ describe('SubmitPage', () => {
       await takePhotos(photo(1));
       page.categoryId.set(CATEGORIES[1].id);
       await confirmLocation();
+      await declare();
 
       await page.submit();
 
@@ -903,7 +986,7 @@ describe('SubmitPage', () => {
         latitude: jasmine.any(Number) as unknown as number,
         longitude: jasmine.any(Number) as unknown as number,
         locationSource: 'device',
-        declaredRights: false,
+        declaredRights: true,
         state: undefined,
         description: undefined,
       });
