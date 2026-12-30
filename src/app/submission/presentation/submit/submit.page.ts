@@ -11,7 +11,8 @@ import { cameraOutline, locationOutline, closeOutline, arrowBackOutline } from '
 import { CameraPort } from '../../domain/ports/camera.port';
 import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import {
-  CapturedPhoto, Coordinates, LocationError, LocationFailure, UnauthorizedError,
+  CapturedPhoto, Coordinates, LocationError, LocationFailure, PhotoReductionError,
+  UnauthorizedError,
   UPLOAD_LIMITS, ValidationError,
 } from '../../domain/models/submission.model';
 import { CreateGraffitiUseCase } from '../../application/create-graffiti.usecase';
@@ -135,13 +136,21 @@ export class SubmitPage implements OnInit {
     this.photosError.set(null);
     this.error.set(null);
     let captured: CapturedPhoto[];
+    let reductionFailure: string | null = null;
     try {
       captured = await this.camera.capturePhotos();
     } catch (err) {
-      this.error.set(err instanceof Error ? err.message : 'No se pudo capturar la foto.');
-      return;
+      if (!(err instanceof PhotoReductionError)) {
+        this.error.set(err instanceof Error ? err.message : 'No se pudo capturar la foto.');
+        return;
+      }
+      captured = err.reduced;
+      reductionFailure = err.message;
     }
     this.addPhotos(captured);
+    if (reductionFailure) {
+      this.photosError.update((other) => [reductionFailure, other].filter(Boolean).join(' '));
+    }
     // Refresh GPS on every photo so location always matches the shot.
     await this.locate();
   }

@@ -9,7 +9,7 @@ import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import { SubmissionRepository } from '../../domain/submission.repository';
 import {
   Artist, CapturedPhoto, Coordinates, LocationError, LocationFailure, NewGraffiti,
-  UPLOAD_LIMITS, ValidationError,
+  PhotoReductionError, UPLOAD_LIMITS, ValidationError,
 } from '../../domain/models/submission.model';
 import { CategoryRepository } from '../../../catalog/domain/category.repository';
 import { Category } from '../../../catalog/domain/category.model';
@@ -34,7 +34,11 @@ function photo(n: number, bytes = 1024): CapturedPhoto {
 class FakeCamera extends CameraPort {
   queue: CapturedPhoto[][] = [];
 
+  /** When set, the next capture fails with it. */
+  failure: Error | null = null;
+
   capturePhotos(): Promise<CapturedPhoto[]> {
+    if (this.failure) return Promise.reject(this.failure);
     return Promise.resolve(this.queue.shift() ?? []);
   }
 }
@@ -389,6 +393,32 @@ describe('SubmitPage', () => {
 
       expect(page.photos().length).toBe(1);
       expect(el.querySelector('.submit__photos-error')).toBeNull();
+    });
+  });
+
+  describe('a reduction that fails', () => {
+    it('adds nothing, says so, asks for another and keeps the ones chosen', async () => {
+      await render();
+      await takePhotos(photo(1));
+      camera.failure = new PhotoReductionError();
+
+      await page.capture();
+      await settle();
+
+      expect(page.photos().map((p) => p.previewUrl)).toEqual(['blob:test/photo-1']);
+      expect(text('.submit__photos-error')).toBe('No se pudo reducir una foto y no se añadió. Elegí otra.');
+      expect(page.error()).toBeNull();
+    });
+
+    it('keeps the photos of the same selection that did reduce', async () => {
+      await render();
+      camera.failure = new PhotoReductionError(2, [photo(3)]);
+
+      await page.capture();
+      await settle();
+
+      expect(page.photos().map((p) => p.previewUrl)).toEqual(['blob:test/photo-3']);
+      expect(text('.submit__photos-error')).toContain('No se pudieron reducir 2 fotos');
     });
   });
 

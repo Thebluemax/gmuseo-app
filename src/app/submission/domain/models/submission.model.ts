@@ -58,6 +58,21 @@ export interface CapturedPhoto {
   fileName: string;
 }
 
+/**
+ * One or more photos could not be reduced, so they are not offered for upload.
+ * `reduced` carries the others of the same selection, which are still good.
+ */
+export class PhotoReductionError extends Error {
+  constructor(readonly failed = 1, readonly reduced: CapturedPhoto[] = []) {
+    super(
+      failed === 1
+        ? 'No se pudo reducir una foto y no se añadió. Elegí otra.'
+        : `No se pudieron reducir ${failed} fotos y no se añadieron. Elegí otras.`
+    );
+    this.name = 'PhotoReductionError';
+  }
+}
+
 export interface Artist {
   id: string;
   name: string;

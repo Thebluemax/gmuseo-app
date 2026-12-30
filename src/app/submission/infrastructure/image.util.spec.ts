@@ -1,4 +1,5 @@
 import { compressImage } from './image.util';
+import { PhotoReductionError } from '../domain/models/submission.model';
 
 async function image(width: number, height: number): Promise<Blob> {
   const canvas = document.createElement('canvas');
@@ -41,5 +42,20 @@ describe('compressImage', () => {
     await compressImage(source);
 
     expect(encode).toHaveBeenCalledOnceWith(jasmine.any(Function), 'image/jpeg', 0.8);
+  });
+});
+
+describe('compressImage on a file it cannot reduce', () => {
+  it('fails instead of handing back the original', async () => {
+    const notAnImage = new Blob(['not an image'], { type: 'image/jpeg' });
+
+    await expectAsync(compressImage(notAnImage)).toBeRejectedWithError(PhotoReductionError);
+  });
+
+  it('fails when the browser cannot encode', async () => {
+    const source = await image(10, 10);
+    spyOn(HTMLCanvasElement.prototype, 'toBlob').and.callFake((done: BlobCallback) => done(null));
+
+    await expectAsync(compressImage(source)).toBeRejectedWithError(PhotoReductionError);
   });
 });
