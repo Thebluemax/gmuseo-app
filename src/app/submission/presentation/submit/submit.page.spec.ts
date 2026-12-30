@@ -985,7 +985,8 @@ describe('SubmitPage', () => {
       await page.submit();
 
       expect(submissions.sent[0].graffiti.locationSource).toBe('device');
-      expect(submissions.sent[0].graffiti.latitude).toBeCloseTo(HERE.latitude, 3);
+      expect(submissions.sent[0].graffiti.latitude).toBe(41.3875);
+      expect(submissions.sent[0].graffiti.longitude).toBe(2.1686);
     });
 
     it('is `manual` when the person moved the map', async () => {
@@ -1233,8 +1234,8 @@ describe('SubmitPage', () => {
         category: CATEGORIES[1].id,
         artistId: undefined,
         artistName: undefined,
-        latitude: jasmine.any(Number) as unknown as number,
-        longitude: jasmine.any(Number) as unknown as number,
+        latitude: 41.3875,
+        longitude: 2.1686,
         locationSource: 'device',
         declaredRights: true,
         state: undefined,
