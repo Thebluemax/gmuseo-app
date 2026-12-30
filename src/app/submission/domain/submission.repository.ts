@@ -1,4 +1,4 @@
-import { Artist, NewGraffiti } from './models/submission.model';
+import { AddressResult, Artist, NewGraffiti } from './models/submission.model';
 
 /** How much of the request body has left the device, in bytes. */
 export interface UploadProgress {
@@ -19,6 +19,8 @@ export abstract class SubmissionRepository {
   ): Promise<string>;
   /** Whether the server announces `alta-v1`. Rejects when it cannot be asked. */
   abstract supportsAltaV1(): Promise<boolean>;
+  /** Up to five places for the text. Rejects with `AddressSearchError`. */
+  abstract searchAddress(query: string): Promise<AddressResult[]>;
   /** The first page of the artists whose name contains `search`. */
   abstract searchArtists(search: string): Promise<Artist[]>;
 }

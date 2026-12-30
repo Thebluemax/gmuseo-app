@@ -12,6 +12,30 @@ export interface ConfirmedLocation {
   source: LocationSource;
 }
 
+/** One place an address search found. */
+export interface AddressResult extends Coordinates {
+  label: string;
+}
+
+/** The shortest and longest text the address search takes. */
+export const ADDRESS_QUERY_LIMITS = { min: 3, max: 200 } as const;
+
+/**
+ * The address search did not answer with results, which is not the same as
+ * finding none. `limited`: this account searched too much (429). `unavailable`:
+ * the search cannot be served now (503). `retryAfter` is in seconds, when the
+ * server says it.
+ */
+export class AddressSearchError extends Error {
+  constructor(
+    readonly reason: 'limited' | 'unavailable' | 'failed',
+    readonly retryAfter: number | null = null
+  ) {
+    super(reason);
+    this.name = 'AddressSearchError';
+  }
+}
+
 /** Thrown when the API rejects a write with 401 — the session is dead. */
 export class UnauthorizedError extends Error {
   constructor(message = 'Sesión expirada.') {

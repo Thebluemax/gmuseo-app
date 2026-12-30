@@ -9,7 +9,7 @@ import { SubmissionRepository, UploadProgress } from '../domain/submission.repos
 import { UPLOAD_REQUEST } from './upload-request';
 import { HttpSubmissionRepository } from './http-submission.repository';
 import {
-  NetworkError, NewGraffiti, PayloadTooLargeError, UnauthorizedError, ValidationError,
+  AddressSearchError, NetworkError, NewGraffiti, PayloadTooLargeError, UnauthorizedError, ValidationError,
 } from '../domain/models/submission.model';
 import { API_BASE_URL } from '../../shared/infrastructure/api.config';
 import { SecureTokenStorage } from '../../auth/domain/token-storage';
@@ -238,6 +238,40 @@ describe('HttpSubmissionRepository', () => {
 
     it('rejects when the server cannot be asked', async () => {
       await expectAsync(answer(null, 500)).toBeRejected();
+    });
+  });
+
+  describe('searchAddress', () => {
+    const URL = `${BASE_URL}/v1/geocoding/search`;
+
+    it('posts the text in the body, never in the URL, and reads the places', async () => {
+      const pending = repo.searchAddress('Pallars 1');
+
+      const request = http.expectOne(URL);
+      expect(request.request.method).toBe('POST');
+      expect(request.request.body).toEqual({ q: 'Pallars 1' });
+      request.flush({ data: [{ label: 'Pallars', latitude: 41.4, longitude: 2.2 }] });
+
+      expect(await pending).toEqual([{ label: 'Pallars', latitude: 41.4, longitude: 2.2 }]);
+    });
+
+    async function failure(status: number, headers: Record<string, string> = {}): Promise<AddressSearchError> {
+      const pending = repo.searchAddress('Pallars').catch((e: unknown) => e);
+      http.expectOne(URL).flush({}, { status, statusText: String(status), headers });
+      return (await pending) as AddressSearchError;
+    }
+
+    it('reads a 429 and a 503 with their Retry-After', async () => {
+      expect(await failure(429, { 'Retry-After': '30' }))
+        .toEqual(jasmine.objectContaining({ reason: 'limited', retryAfter: 30 }));
+      expect(await failure(503, { 'Retry-After': '5' }))
+        .toEqual(jasmine.objectContaining({ reason: 'unavailable', retryAfter: 5 }));
+    });
+
+    it('has no wait to show without the header, and calls anything else a failure', async () => {
+      expect((await failure(503)).retryAfter).toBeNull();
+      expect((await failure(500)).reason).toBe('failed');
+      expect((await failure(422)).reason).toBe('failed');
     });
   });
 

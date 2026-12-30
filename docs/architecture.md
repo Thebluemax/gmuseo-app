@@ -130,6 +130,8 @@ Photo URLs (`cover`, `files.lg|md|sm|thumb`) are used exactly as published by th
 
 ### Submission
 
+`POST /api/v1/geocoding/search` with `{ q }` (3–200 characters) returns up to five `{ label, latitude, longitude }`. The text goes in the body, never the URL. Searched only on confirmation; 429 and 503 carry `Retry-After`. Only offered with `alta-v1`.
+
 `POST /api/v1/graffitis` creates graffiti + first sighting + photos in one multipart request (auth + `create entry` permission). The app sends: `category` (UUID, required), `artist_id` (UUID) or `artist_name` (a new artist), never both, optional and only with `alta-v1`, `latitude` / `longitude` (four decimals), `location_source` (`device` \| `manual`), `declared_rights` (`true`, only when the person declared it), `state` (optional, only if the API announces `alta-v1`), `files[]` (required, 1–6 images, 4 MB each, 30 MB body) and `photo_positions[]` (from 0, the first is the cover). **No `title` field.** It goes over a raw XHR, which skips CapacitorHttp and reports upload progress.
 
 `POST /api/v1/graffitis/{id}/sightings` adds a later sighting to existing graffiti.

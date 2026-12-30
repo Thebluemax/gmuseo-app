@@ -40,6 +40,9 @@
 
   @if (step() === 2) {
     <!-- Location: picked on the map, never typed. Only confirming fixes it. -->
+    @if (altaV1()) {
+      <gm-address-search (picked)="pickAddress($event)" />
+    }
     <gm-location-map [view]="mapView()" [device]="deviceLocation()" (changed)="onMapChange($event)" />
 
     <div class="submit__location">

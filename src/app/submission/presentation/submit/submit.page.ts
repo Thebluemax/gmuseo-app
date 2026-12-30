@@ -11,7 +11,7 @@ import { cameraOutline, locationOutline, closeOutline, arrowBackOutline } from '
 import { CameraPort } from '../../domain/ports/camera.port';
 import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import {
-  ArtistChoice, CapturedPhoto, ConfirmedLocation, Coordinates, GRAFFITI_STATES, GraffitiState, LocationError, LocationFailure, LocationSource,
+  AddressResult, ArtistChoice, CapturedPhoto, ConfirmedLocation, Coordinates, GRAFFITI_STATES, GraffitiState, LocationError, LocationFailure, LocationSource,
   PayloadTooLargeError,
   PhotoReductionError,  UnauthorizedError,
   UPLOAD_LIMITS, ValidationError,
@@ -19,6 +19,7 @@ import {
 import { SubmissionRepository, UploadProgress } from '../../domain/submission.repository';
 import { CreateGraffitiUseCase } from '../../application/create-graffiti.usecase';
 import { LocationMapComponent, MapChange, MapView } from '../location-map/location-map.component';
+import { AddressSearchComponent } from '../address-search/address-search.component';
 import { ArtistPickerComponent } from '../artist-picker/artist-picker.component';
 import { CategoryService } from '../../../catalog/application/category.service';
 import { AuthService } from '../../../auth/application/auth.service';
@@ -58,7 +59,7 @@ const STREET_ZOOM = 17;
   imports: [
     IonContent, IonItem, IonSelect, IonSelectOption,
     IonButton, IonIcon, IonText, IonSpinner, IonNote, IonProgressBar, IonCheckbox,
-    FormsModule, RouterLink, LocationMapComponent, ArtistPickerComponent,
+    FormsModule, RouterLink, LocationMapComponent, ArtistPickerComponent, AddressSearchComponent,
   ],
 })
 export class SubmitPage implements OnInit {
@@ -80,8 +81,8 @@ export class SubmitPage implements OnInit {
 
   /**
    * Whether the server takes what only `alta-v1` does: the observed state and
-   * the artist, neither offered nor sent until it says so. The address search
-   * (task 3.4) will depend on it too.
+   * the artist, neither offered nor sent until it says so, and the address
+   * search, not offered.
    */
   readonly altaV1 = signal(false);
   private checkingApi = false;
@@ -324,6 +325,14 @@ export class SubmitPage implements OnInit {
     this.mapView.set(view);
     if (!moved) return;
     this.choices++;
+    this.pointSource.set('manual');
+    this.confirmed.set(null);
+  }
+
+  /** A searched address is the person's choice: the map goes there, to be confirmed. */
+  pickAddress({ latitude, longitude }: AddressResult): void {
+    this.choices++;
+    this.mapView.set({ latitude, longitude, zoom: STREET_ZOOM });
     this.pointSource.set('manual');
     this.confirmed.set(null);
   }

@@ -1,9 +1,9 @@
 import { inject, Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom, map, timeout } from 'rxjs';
 import { SubmissionRepository, UploadProgressListener } from '../domain/submission.repository';
 import {
-  Artist, NetworkError, NewGraffiti, PayloadTooLargeError, UnauthorizedError, ValidationError,
+  AddressResult, AddressSearchError, Artist, NetworkError, NewGraffiti, PayloadTooLargeError, UnauthorizedError, ValidationError,
 } from '../domain/models/submission.model';
 import { API_BASE_URL } from '../../shared/infrastructure/api.config';
 import { SecureTokenStorage } from '../../auth/domain/token-storage';
@@ -105,6 +105,21 @@ export class HttpSubmissionRepository extends SubmissionRepository {
     return res.data?.features?.includes('alta-v1') ?? false;
   }
 
+  /**
+   * `POST`, with the text in the body: in a URL it would stay in the access
+   * logs. It goes through HttpClient, so the session is renewed as usual.
+   */
+  async searchAddress(query: string): Promise<AddressResult[]> {
+    try {
+      const res = await firstValueFrom(
+        this.http.post<{ data: AddressResult[] }>(`${this.baseUrl}/v1/geocoding/search`, { q: query })
+      );
+      return res.data.map(({ label, latitude, longitude }) => ({ label, latitude, longitude }));
+    } catch (err) {
+      throw toAddressSearchError(err);
+    }
+  }
+
   searchArtists(search: string): Promise<Artist[]> {
     // Encoded by hand: HttpParams leaves `+` as it is, which the server reads as a space.
     return firstValueFrom(
@@ -113,6 +128,17 @@ export class HttpSubmissionRepository extends SubmissionRepository {
         .pipe(map((res) => res.data.map((dto) => ({ id: dto.id, name: dto.name }))))
     );
   }
+}
+
+function toAddressSearchError(err: unknown): AddressSearchError {
+  const response = err instanceof HttpErrorResponse ? err : null;
+  if (response?.status !== 429 && response?.status !== 503) return new AddressSearchError('failed');
+  // Absent, too, when CORS does not expose the header: the browser hides it.
+  const seconds = Number(response.headers.get('Retry-After'));
+  return new AddressSearchError(
+    response.status === 429 ? 'limited' : 'unavailable',
+    Number.isInteger(seconds) && seconds > 0 ? seconds : null
+  );
 }
 
 /**

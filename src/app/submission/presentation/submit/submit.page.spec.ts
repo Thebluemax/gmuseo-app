@@ -18,7 +18,7 @@ import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import { SubmissionRepository, UploadProgressListener } from '../../domain/submission.repository';
 import {
   Artist, CapturedPhoto, Coordinates, LocationError, LocationFailure, NewGraffiti,
-  NetworkError, PayloadTooLargeError,  PhotoReductionError, UPLOAD_LIMITS, ValidationError,
+  AddressResult, AddressSearchError, NetworkError, PayloadTooLargeError,  PhotoReductionError, UPLOAD_LIMITS, ValidationError,
 } from '../../domain/models/submission.model';
 import { CategoryRepository } from '../../../catalog/domain/category.repository';
 import { Category } from '../../../catalog/domain/category.model';
@@ -100,6 +100,14 @@ class FakeSubmissionRepository extends SubmissionRepository {
     this.versionChecks++;
     if (this.versionFailure) return Promise.reject(this.versionFailure);
     return Promise.resolve(this.altaV1);
+  }
+
+  places: AddressResult[] = [];
+  addressFailure: Error | null = null;
+
+  searchAddress(): Promise<AddressResult[]> {
+    if (this.addressFailure) return Promise.reject(this.addressFailure);
+    return Promise.resolve(this.places);
   }
 
   catalogue: Artist[] = [];
@@ -539,6 +547,52 @@ describe('SubmitPage', () => {
 
       expect(page.confirmed()).toEqual({ coordinates: THERE, source: 'manual' });
       expect(geolocation.calls).toBe(1);
+    });
+  });
+
+  describe('the address search', () => {
+    const PLACE = { label: 'Puerta del Sol, Madrid', ...THERE };
+
+    async function search(): Promise<void> {
+      el.querySelector('.address__query')!
+        .dispatchEvent(new CustomEvent('ionInput', { detail: { value: 'Sol' } }));
+      await settle();
+      (el.querySelector('.address__search') as HTMLElement).click();
+      await settle();
+    }
+
+    it('is not offered to the previous API', async () => {
+      submissions.altaV1 = false;
+      await render();
+      await goTo(2);
+
+      expect(el.querySelector('gm-address-search')).toBeNull();
+    });
+
+    it('moves the map to the chosen result, to be confirmed as `manual`', async () => {
+      submissions.places = [PLACE];
+      await render();
+      await confirmLocation();
+      await search();
+
+      (el.querySelector('.address__result') as HTMLElement).click();
+      await settle();
+      expect(page.mapView()).toEqual({ ...THERE, zoom: 17 });
+      expect(page.confirmed()).toBeNull();
+
+      await confirmLocation();
+      expect(page.confirmed()).toEqual({ coordinates: THERE, source: 'manual' });
+    });
+
+    it('keeps the location there was when the search fails', async () => {
+      submissions.addressFailure = new AddressSearchError('unavailable', 5);
+      await render();
+      await confirmLocation();
+
+      await search();
+
+      expect(text('.address__error')).toContain('en 5 segundos');
+      expect(page.confirmed()).toEqual({ coordinates: HERE, source: 'device' });
     });
   });
 

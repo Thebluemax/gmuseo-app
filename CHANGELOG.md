@@ -23,6 +23,7 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
   are theirs and show nobody recognisable.
 - **Artist**, optional: searched in the catalogue by name, or added as a new one
   when publishing. Offered once the server announces `alta-v1`.
+- **Address search** on the location step, once the server announces `alta-v1`.
 - **Privacy notice**, linked from the form and the profile.
 - **Upload progress bar** when publishing. Coordinates are sent with four
   decimals, with where they came from and the photos' order.
