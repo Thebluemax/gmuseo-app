@@ -5,6 +5,7 @@ import { provideRouter, Router, RouteReuseStrategy } from '@angular/router';
 import { IonicRouteStrategy, provideIonicAngular, ToastController } from '@ionic/angular/standalone';
 
 import { SubmitPage } from './submit.page';
+import { MAP_TILES } from '../location-map/map-tiles';
 import { AppComponent } from '../../../app.component';
 import { TabsPage } from '../../../shell/tabs.page';
 import { CameraPort } from '../../domain/ports/camera.port';
@@ -63,6 +64,7 @@ describe('SubmitPage, opened again', () => {
           },
         },
         { provide: GeolocationPort, useValue: { getCurrentPosition: locate } },
+        { provide: MAP_TILES, useValue: { url: 'data:,', attribution: 'OpenStreetMap' } },
         { provide: SubmissionRepository, useValue: { create: () => Promise.resolve('new-id') } },
         { provide: CategoryRepository, useValue: { getList: () => Promise.resolve([CATEGORY]) } },
         { provide: AuthService, useValue: {} },
@@ -100,11 +102,20 @@ describe('SubmitPage, opened again', () => {
     return fixture.debugElement.query(By.directive(SubmitPage)).nativeElement;
   }
 
+  async function confirmLocation(page: SubmitPage): Promise<void> {
+    page.goTo(2);
+    await settle();
+    page.confirmLocation();
+    await settle();
+  }
+
   async function draft(): Promise<SubmitPage> {
     await open('/tabs/submit');
     const page = form();
     await page.capture();
     page.categoryId.set(CATEGORY.id);
+    await confirmLocation(page);
+    page.goTo(1);
     await settle();
     return page;
   }
@@ -131,28 +142,31 @@ describe('SubmitPage, opened again', () => {
       expect(form()).toBe(page);
       expect(host().querySelectorAll('.thumb__img').length).toBe(1);
       expect(page.categoryId()).toBe(CATEGORY.id);
-      expect(page.coordinates()).toEqual(FIRST);
+      expect(page.confirmed()?.coordinates).toEqual(FIRST);
       expect(URL.revokeObjectURL).not.toHaveBeenCalled();
     });
   }
 
-  it('asks for the position again when coming back without one, keeping the draft', async () => {
+  it('asks for the position again when coming back to the map without one', async () => {
     locate.and.callFake(() => Promise.reject(new LocationError('unavailable')));
-    const page = await draft();
-    expect(page.coordinates()).toBeNull();
+    await open('/tabs/submit');
+    const page = form();
+    page.goTo(2);
+    await settle();
+    expect(page.deviceLocation()).toBeNull();
 
     await open('/tabs/catalog');
     locate.and.callFake(() => Promise.resolve(SECOND));
     await open('/tabs/submit');
 
-    expect(page.coordinates()).toEqual(SECOND);
-    expect(page.photos().length).toBe(1);
-    expect(page.categoryId()).toBe(CATEGORY.id);
+    expect(page.deviceLocation()).toEqual(SECOND);
   });
 
   it('does not ask twice when coming back while the position is still on its way', async () => {
     locate.and.callFake(() => new Promise<Coordinates>(() => {}));
     await open('/tabs/submit');
+    form().goTo(2);
+    await settle();
     expect(form().locating()).toBeTrue();
 
     await open('/tabs/catalog');
@@ -166,7 +180,7 @@ describe('SubmitPage, opened again', () => {
     const first = form();
     await first.capture();
     first.categoryId.set(CATEGORY.id);
-    await settle();
+    await confirmLocation(first);
 
     await first.submit();
     await settle();
@@ -180,10 +194,13 @@ describe('SubmitPage, opened again', () => {
     expect(form().step()).toBe(1);
     expect(el.querySelectorAll('.thumb__img').length).toBe(0);
     expect(form().categoryId()).toBe('');
+    expect(form().confirmed()).toBeNull();
+    form().goTo(2);
+    await settle();
+    expect(form().deviceLocation()).toEqual(SECOND);
     form().goTo(3);
     await settle();
     expect((el.querySelector('ion-select') as HTMLIonSelectElement).value).toBe('');
-    expect(form().coordinates()).toEqual(SECOND);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test/photo-1');
   });
 });

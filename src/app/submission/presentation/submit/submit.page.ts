@@ -16,6 +16,7 @@ import {
   UPLOAD_LIMITS, ValidationError,
 } from '../../domain/models/submission.model';
 import { CreateGraffitiUseCase } from '../../application/create-graffiti.usecase';
+import { LocationMapComponent, MapChange, MapView } from '../location-map/location-map.component';
 import { CategoryService } from '../../../catalog/application/category.service';
 import { AuthService } from '../../../auth/application/auth.service';
 
@@ -23,18 +24,30 @@ import { AuthService } from '../../../auth/application/auth.service';
 const STEPS = ['Fotos', 'Ubicación', 'Publicación'] as const;
 
 /**
- * What each location failure means for the person, and what fixes it. Three
- * cases, three actions: grant the permission, switch location on, or wait and
- * try again.
+ * What each location failure means for the person, and what fixes it. Picking
+ * the place on the map works in all three.
  */
 const LOCATION_MESSAGES: Record<LocationFailure, string> = {
   permission_denied:
-    'La ubicación es necesaria para publicar. El permiso está denegado: concedelo en los ajustes del dispositivo y reintentá.',
+    'El permiso de ubicación está denegado. Podés fijar el lugar a mano, moviendo el mapa.',
   unavailable:
-    'La ubicación del dispositivo está desactivada. Activala y reintentá.',
+    'La ubicación del dispositivo está desactivada. Activala y tocá «Usar mi posición actual», o fijá el lugar a mano.',
   timeout:
-    'No se pudo fijar la posición a tiempo. Reintentá.',
+    'No se pudo obtener la posición a tiempo. Tocá «Usar mi posición actual» para reintentar, o fijá el lugar a mano.',
 };
+
+/** Before there is any position: the whole world, which is not a choice. */
+const DEFAULT_VIEW: MapView = { latitude: 20, longitude: 0, zoom: 2 };
+/** Close enough to tell one wall from the next. */
+const STREET_ZOOM = 17;
+
+/** `device` as long as the person has not moved away from what was read. */
+export type LocationSource = 'device' | 'manual';
+
+export interface ConfirmedLocation {
+  coordinates: Coordinates;
+  source: LocationSource;
+}
 
 /**
  * The form in three steps: photos, location and publication data. Everything
@@ -50,7 +63,7 @@ const LOCATION_MESSAGES: Record<LocationFailure, string> = {
   imports: [
     IonContent, IonItem, IonSelect, IonSelectOption,
     IonButton, IonIcon, IonText, IonSpinner, IonNote,
-    FormsModule,
+    FormsModule, LocationMapComponent,
   ],
 })
 export class SubmitPage implements OnInit {
@@ -70,7 +83,13 @@ export class SubmitPage implements OnInit {
 
   readonly categoryId = signal('');
   readonly photos = signal<CapturedPhoto[]>([]);
-  readonly coordinates = signal<Coordinates | null>(null);
+  /** What the device last read, whether or not it is what was chosen. */
+  readonly deviceLocation = signal<Coordinates | null>(null);
+  readonly mapView = signal<MapView>(DEFAULT_VIEW);
+  /** Where the point under the pin came from; `null` while nobody has put it there. */
+  readonly pointSource = signal<LocationSource | null>(null);
+  /** The location that will be sent: only the confirm button sets it. */
+  readonly confirmed = signal<ConfirmedLocation | null>(null);
 
   readonly locating = signal(false);
   readonly submitting = signal(false);
@@ -88,8 +107,9 @@ export class SubmitPage implements OnInit {
   readonly error = signal<string | null>(null);
 
   /**
-   * Which position request is the current one. A newer request, or emptying the
-   * form, supersedes the ones in flight: their answers are dropped.
+   * Which position request is the current one. A newer request, a choice of the
+   * person, or emptying the form supersedes the ones in flight: their answers
+   * are dropped.
    */
   private locationRequest = 0;
 
@@ -98,14 +118,11 @@ export class SubmitPage implements OnInit {
     const missing: string[] = [];
     if (this.photos().length === 0) missing.push('al menos una foto');
     if (!this.categoryId()) missing.push('la categoría');
-    if (!this.coordinates()) missing.push('la ubicación');
+    if (!this.confirmed()) missing.push('la ubicación');
     return missing;
   });
 
-  /** Not while locating: the position held then is about to be replaced. */
-  readonly canSubmit = computed(
-    () => this.missing().length === 0 && !this.locating() && !this.submitting()
-  );
+  readonly canSubmit = computed(() => this.missing().length === 0 && !this.submitting());
 
   constructor() {
     addIcons({ cameraOutline, locationOutline, closeOutline, arrowBackOutline });
@@ -113,18 +130,15 @@ export class SubmitPage implements OnInit {
 
   ngOnInit(): void {
     void this.loadCategories();
-    void this.locate();
   }
 
   /**
-   * Ionic keeps the page alive after leaving it, so `ngOnInit` does not run on
-   * the way back: a form emptied by a publish asks for the position again here.
-   * Coming back with no position for any other reason (the last request failed)
-   * retries too, on purpose: the person may have just granted the permission or
-   * switched location on. Not while a request is already in flight.
+   * Ionic keeps the page alive after leaving it: coming back to the location
+   * step with no position (the person may have just switched location on) reads
+   * it again.
    */
   ionViewWillEnter(): void {
-    if (!this.coordinates() && !this.locating()) void this.locate();
+    if (this.step() === 2) this.locateIfUnknown();
   }
 
   /**
@@ -148,6 +162,7 @@ export class SubmitPage implements OnInit {
 
   goTo(step: number): void {
     this.step.set(Math.min(STEPS.length, Math.max(1, step)));
+    if (this.step() === 2) this.locateIfUnknown();
   }
 
   async capture(): Promise<void> {
@@ -169,8 +184,6 @@ export class SubmitPage implements OnInit {
     if (reductionFailure) {
       this.photosError.update((other) => [reductionFailure, other].filter(Boolean).join(' '));
     }
-    // Refresh GPS on every photo so location always matches the shot.
-    await this.locate();
   }
 
   /**
@@ -213,25 +226,65 @@ export class SubmitPage implements OnInit {
     });
   }
 
-  /** Ask the device again. Photos and category stay exactly as chosen. */
-  async locate(): Promise<void> {
+  /**
+   * Reads the device. Unasked (`requested` false) it only places the map while
+   * the person has not chosen; asked for, it moves the map there, and that
+   * point has to be confirmed again.
+   */
+  async locate(requested = false): Promise<void> {
     const request = ++this.locationRequest;
     this.locating.set(true);
     this.locationFailure.set(null);
     try {
       const position = await this.geolocation.getCurrentPosition();
-      if (request === this.locationRequest) this.coordinates.set(position);
+      if (request !== this.locationRequest) return;
+      this.deviceLocation.set(position);
+      if (requested || (this.pointSource() !== 'manual' && !this.confirmed())) {
+        this.mapView.set({ ...position, zoom: STREET_ZOOM });
+        this.pointSource.set('device');
+        this.confirmed.set(null);
+      }
     } catch (err) {
       if (request !== this.locationRequest) return;
-      this.coordinates.set(null);
       this.locationFailure.set(err instanceof LocationError ? err.reason : 'unavailable');
     } finally {
       if (request === this.locationRequest) this.locating.set(false);
     }
   }
 
+  /**
+   * The first read, and the retry when the step is opened again. Not after a
+   * denial: asking again on our own would be insisting.
+   */
+  private locateIfUnknown(): void {
+    if (this.deviceLocation() || this.locating()) return;
+    if (this.locationFailure() === 'permission_denied') return;
+    void this.locate();
+  }
+
+  onMapChange({ view, moved }: MapChange): void {
+    this.mapView.set(view);
+    if (!moved) return;
+    this.dropPendingLocation();
+    this.pointSource.set('manual');
+    this.confirmed.set(null);
+  }
+
+  confirmLocation(): void {
+    const source = this.pointSource();
+    if (!source) return;
+    const { latitude, longitude } = this.mapView();
+    this.dropPendingLocation();
+    this.confirmed.set({ coordinates: { latitude, longitude }, source });
+  }
+
+  private dropPendingLocation(): void {
+    this.locationRequest++;
+    this.locating.set(false);
+  }
+
   async submit(): Promise<void> {
-    const coordinates = this.coordinates();
+    const coordinates = this.confirmed()?.coordinates;
     if (!this.canSubmit() || !coordinates) return;
 
     this.submitting.set(true);
@@ -272,9 +325,11 @@ export class SubmitPage implements OnInit {
     this.photos.set([]);
     this.categoryId.set('');
     this.step.set(1);
-    this.locationRequest++;
-    this.locating.set(false);
-    this.coordinates.set(null);
+    this.dropPendingLocation();
+    this.deviceLocation.set(null);
+    this.mapView.set(DEFAULT_VIEW);
+    this.pointSource.set(null);
+    this.confirmed.set(null);
     this.locationFailure.set(null);
     this.photosError.set(null);
     this.error.set(null);

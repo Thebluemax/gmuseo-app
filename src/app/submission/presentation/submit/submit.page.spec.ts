@@ -4,6 +4,7 @@ import { provideRouter, Router } from '@angular/router';
 import { ToastController } from '@ionic/angular/standalone';
 
 import { SubmitPage } from './submit.page';
+import { MAP_TILES } from '../location-map/map-tiles';
 import { CameraPort } from '../../domain/ports/camera.port';
 import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import { SubmissionRepository } from '../../domain/submission.repository';
@@ -21,6 +22,7 @@ const CATEGORIES: Category[] = [
 ];
 
 const HERE: Coordinates = { latitude: 41.38745, longitude: 2.16862 };
+const THERE: Coordinates = { latitude: 40.41678, longitude: -3.70379 };
 
 function photo(n: number, bytes = 1024): CapturedPhoto {
   return {
@@ -126,6 +128,7 @@ describe('SubmitPage', () => {
         provideRouter([]),
         { provide: CameraPort, useValue: camera },
         { provide: GeolocationPort, useValue: geolocation },
+        { provide: MAP_TILES, useValue: { url: 'data:,', attribution: 'OpenStreetMap' } },
         { provide: SubmissionRepository, useValue: submissions },
         { provide: CategoryRepository, useValue: categories },
         { provide: AuthService, useValue: { forceLogout } },
@@ -166,6 +169,23 @@ describe('SubmitPage', () => {
     await settle();
   }
 
+  /** The person goes to the map and confirms the point it shows. */
+  async function confirmLocation(): Promise<void> {
+    await goTo(2);
+    (el.querySelector('.submit__confirm') as HTMLElement).click();
+    await settle();
+  }
+
+  function confirmButton(): HTMLIonButtonElement {
+    return el.querySelector('.submit__confirm') as HTMLIonButtonElement;
+  }
+
+  /** What the map reports when the person drags it to `to`. */
+  async function moveMap(to: Coordinates): Promise<void> {
+    page.onMapChange({ view: { ...to, zoom: 17 }, moved: true });
+    await settle();
+  }
+
   function submitButton(): HTMLElement {
     return Array.from(el.querySelectorAll('ion-button')).find(
       (b) => b.textContent?.trim() === 'Publicar'
@@ -197,6 +217,7 @@ describe('SubmitPage', () => {
     it('is disabled and says a photo is missing when there is none', async () => {
       await render();
       page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
       await goTo(3);
 
       expect(page.canSubmit()).toBeFalse();
@@ -207,6 +228,7 @@ describe('SubmitPage', () => {
     it('is disabled and says the category is missing when photos are chosen but no category', async () => {
       await render();
       await takePhotos(photo(1));
+      await confirmLocation();
       await goTo(3);
 
       expect(page.canSubmit()).toBeFalse();
@@ -228,6 +250,7 @@ describe('SubmitPage', () => {
       await render();
       await takePhotos(photo(1));
       page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
       await goTo(3);
 
       expect(page.canSubmit()).toBeTrue();
@@ -236,122 +259,203 @@ describe('SubmitPage', () => {
   });
 
   describe('location failures', () => {
-    it('explains a denied permission and how to grant it', async () => {
-      geolocation.failure = 'permission_denied';
+    async function failWith(failure: LocationFailure): Promise<void> {
+      geolocation.failure = failure;
       await render();
       await goTo(2);
+    }
 
-      expect(text('.submit__location-error')).toContain('permiso está denegado');
-      expect(text('.submit__location-error')).toContain('ajustes del dispositivo');
+    it('explains a denied permission, without insisting on it', async () => {
+      await failWith('permission_denied');
+
+      expect(text('.submit__location-error')).toContain('permiso de ubicación está denegado');
+      expect(text('.submit__location-error')).toContain('a mano');
+
+      await goTo(1);
+      await goTo(2);
+      page.ionViewWillEnter();
+      await settle();
+
+      expect(geolocation.calls).toBe(1);
     });
 
-    it('asks to switch location on when the service is off, not for the permission again', async () => {
-      geolocation.failure = 'unavailable';
-      await render();
-      await goTo(2);
+    it('asks to switch location on when the service is off, not for the permission', async () => {
+      await failWith('unavailable');
 
       expect(text('.submit__location-error')).toContain('está desactivada');
+      expect(text('.submit__location-error')).toContain('a mano');
       expect(text('.submit__location-error')).not.toContain('permiso');
     });
 
-    it('offers to try again when no fix arrived in time', async () => {
-      geolocation.failure = 'timeout';
-      await render();
-      await goTo(2);
+    it('offers to try again or pick by hand when no fix arrived in time', async () => {
+      await failWith('timeout');
 
       expect(text('.submit__location-error')).toContain('a tiempo');
-      expect(el.querySelector('.submit__location ion-button')?.textContent?.trim()).toBe('Reintentar');
+      expect(text('.submit__use-device')).toBe('Usar mi posición actual');
+    });
+
+    it('lets the person pick the place by hand', async () => {
+      await failWith('permission_denied');
+
+      await moveMap(THERE);
+      await confirmLocation();
+
+      expect(page.confirmed()).toEqual({ coordinates: THERE, source: 'manual' });
     });
 
     /** The retry is about the position only: nothing already chosen is touched. */
     it('keeps the photos and the category across a retry that then succeeds', async () => {
-      geolocation.failure = 'timeout';
-      await render();
+      await failWith('timeout');
       await takePhotos(photo(1), photo(2));
       page.categoryId.set(CATEGORIES[1].id);
       await settle();
-      expect(page.coordinates()).toBeNull();
 
       geolocation.failure = null;
-      await page.locate();
-      await goTo(2);
+      (el.querySelector('.submit__use-device') as HTMLElement).click();
+      await settle();
 
-      expect(page.coordinates()).toEqual(HERE);
+      expect(page.mapView()).toEqual({ ...HERE, zoom: 17 });
       expect(page.photos().length).toBe(2);
       expect(page.categoryId()).toBe(CATEGORIES[1].id);
-      expect(page.canSubmit()).toBeTrue();
-      expect(text('.submit__location-ok')).toBe('Ubicación capturada');
+      expect(el.querySelector('.submit__location-error')).toBeNull();
+    });
+  });
+
+  describe('the location step', () => {
+    it('cannot confirm the default centre of a map nobody has moved', async () => {
+      geolocation.failure = 'unavailable';
+      await render();
+      await goTo(2);
+
+      expect(confirmButton().disabled).toBeTrue();
+      page.confirmLocation();
+      expect(page.confirmed()).toBeNull();
+    });
+
+    it('fixes nothing until the button is pressed', async () => {
+      await render();
+      await goTo(2);
+      expect(confirmButton().disabled).toBeFalse();
+      expect(page.confirmed()).toBeNull();
+
+      await goTo(3);
+      expect(text('.submit__missing')).toContain('la ubicación');
+    });
+
+    it('confirms the position read from the device as `device`', async () => {
+      await render();
+      await confirmLocation();
+
+      expect(page.confirmed()).toEqual({ coordinates: HERE, source: 'device' });
+      expect(text('.submit__location-ok')).toBe('Ubicación confirmada');
+    });
+
+    it('asks to confirm again after a move, and then it is `manual`', async () => {
+      await render();
+      await confirmLocation();
+
+      await moveMap(THERE);
+      expect(page.confirmed()).toBeNull();
+
+      await confirmLocation();
+      expect(page.confirmed()).toEqual({ coordinates: THERE, source: 'manual' });
+    });
+
+    it('keeps a confirmed point as `device` through a zoom', async () => {
+      await render();
+      await confirmLocation();
+
+      page.onMapChange({ view: { ...HERE, zoom: 12 }, moved: false });
+
+      expect(page.confirmed()).toEqual({ coordinates: HERE, source: 'device' });
+    });
+
+    it('goes back to `device` when the person asks for their position', async () => {
+      await render();
+      await goTo(2);
+      await moveMap(THERE);
+      await confirmLocation();
+
+      (el.querySelector('.submit__use-device') as HTMLElement).click();
+      await settle();
+      expect(page.confirmed()).toBeNull();
+      expect(page.mapView()).toEqual({ ...HERE, zoom: 17 });
+
+      await confirmLocation();
+      expect(page.confirmed()).toEqual({ coordinates: HERE, source: 'device' });
+    });
+
+    it('is not overwritten by a late reading of the device', async () => {
+      geolocation.held = true;
+      await render();
+      await goTo(2);
+
+      await moveMap(THERE);
+      geolocation.pending[0](HERE);
+      await settle();
+
+      expect(page.mapView()).toEqual({ ...THERE, zoom: 17 });
+      expect(page.pointSource()).toBe('manual');
+    });
+
+    it('is not touched by adding a photo or changing step', async () => {
+      await render();
+      await goTo(2);
+      await moveMap(THERE);
+      await confirmLocation();
+
+      await takePhotos(photo(1));
+      await goTo(3);
+      await goTo(2);
+
+      expect(page.confirmed()).toEqual({ coordinates: THERE, source: 'manual' });
+      expect(geolocation.calls).toBe(1);
     });
   });
 
   describe('a position still on its way', () => {
-    const THERE: Coordinates = { latitude: 40.41678, longitude: -3.70379 };
-
-    async function filled(): Promise<void> {
-      // There are no routes here: leaving after a publish is not under test.
-      spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    async function onTheMap(): Promise<void> {
       await render();
-      await takePhotos(photo(1));
-      page.categoryId.set(CATEGORIES[0].id);
-      await settle();
+      await goTo(2);
+      geolocation.held = true;
     }
 
-    it('blocks publishing until it arrives, even with an earlier one held', async () => {
-      await filled();
-      await goTo(3);
-      geolocation.held = true;
-
-      void page.locate();
-      await settle();
-
-      expect(page.coordinates()).toEqual(HERE);
-      expect(page.canSubmit()).toBeFalse();
-      expect((submitButton() as HTMLIonButtonElement).disabled).toBeTrue();
-      await page.submit();
-      expect(submissions.sent.length).toBe(0);
+    it('is not taken from an older request answering first', async () => {
+      await onTheMap();
+      void page.locate(true);
+      void page.locate(true);
 
       geolocation.pending[0](THERE);
       await settle();
-      expect(page.canSubmit()).toBeTrue();
-    });
-
-    it('is not unblocked by an older request answering first', async () => {
-      await filled();
-      geolocation.held = true;
-      void page.locate();
-      void page.locate();
-
-      geolocation.pending[0](HERE);
-      await settle();
       expect(page.locating()).toBeTrue();
-      expect(page.canSubmit()).toBeFalse();
+      expect(page.deviceLocation()).toEqual(HERE);
 
       geolocation.pending[1](THERE);
       await settle();
-      expect(page.coordinates()).toEqual(THERE);
-      expect(page.canSubmit()).toBeTrue();
+      expect(page.deviceLocation()).toEqual(THERE);
     });
 
     it('keeps the newer position when an older request fails late', async () => {
-      await filled();
-      geolocation.held = true;
-      void page.locate();
-      void page.locate();
+      await onTheMap();
+      void page.locate(true);
+      void page.locate(true);
 
       geolocation.pending[1](THERE);
       await settle();
       geolocation.failing[0](new LocationError('timeout'));
       await settle();
 
-      expect(page.coordinates()).toEqual(THERE);
+      expect(page.deviceLocation()).toEqual(THERE);
       expect(page.locationFailure()).toBeNull();
-      expect(el.querySelector('.submit__location-error')).toBeNull();
-      expect(page.canSubmit()).toBeTrue();
     });
 
-    /** More photos can be taken during an upload, and each one asks for the position. */
     it('is not written into the form emptied by a publish meanwhile', async () => {
-      await filled();
+      // There are no routes here: leaving after a publish is not under test.
+      spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
       let finish!: (id: string) => void;
       spyOn(submissions, 'create').and.returnValue(new Promise((resolve) => (finish = resolve)));
       const publishing = page.submit();
@@ -363,7 +467,8 @@ describe('SubmitPage', () => {
       geolocation.pending[0](THERE);
       await settle();
 
-      expect(page.coordinates()).toBeNull();
+      expect(page.deviceLocation()).toBeNull();
+      expect(page.confirmed()).toBeNull();
       expect(page.locating()).toBeFalse();
     });
   });
@@ -396,6 +501,7 @@ describe('SubmitPage', () => {
     it('keeps what was chosen when going back', async () => {
       await render();
       await takePhotos(photo(1), photo(2));
+      await confirmLocation();
       await goTo(3);
       page.categoryId.set(CATEGORIES[1].id);
       await settle();
@@ -408,7 +514,7 @@ describe('SubmitPage', () => {
 
       await goTo(3);
       expect((el.querySelector('ion-select') as HTMLIonSelectElement).value).toBe(CATEGORIES[1].id);
-      expect(page.coordinates()).toEqual(HERE);
+      expect(page.mapView()).toEqual({ ...HERE, zoom: 17 });
     });
   });
 
@@ -489,7 +595,7 @@ describe('SubmitPage', () => {
       await render();
       await takePhotos(photo(1), photo(2));
       page.categoryId.set(CATEGORIES[0].id);
-      await settle();
+      await confirmLocation();
 
       await page.submit();
       await goTo(3);
@@ -506,10 +612,10 @@ describe('SubmitPage', () => {
       await render();
       await takePhotos(photo(1), photo(2));
       page.categoryId.set(CATEGORIES[0].id);
-      await settle();
+      await confirmLocation();
 
       await page.submit();
-      await settle();
+      await goTo(3);
 
       expect(text('.submit__photos-error')).toContain('pesan demasiado');
       expect(page.error()).toBeNull();
@@ -521,7 +627,7 @@ describe('SubmitPage', () => {
       await render();
       await takePhotos(photo(1));
       page.categoryId.set(CATEGORIES[1].id);
-      await settle();
+      await confirmLocation();
 
       await page.submit();
 

@@ -39,22 +39,30 @@
   }
 
   @if (step() === 2) {
-    <!-- Location: read from the device, never typed. Only its status shows. -->
-    <ion-item lines="full">
+    <!-- Location: picked on the map, never typed. Only confirming fixes it. -->
+    <gm-location-map [view]="mapView()" [device]="deviceLocation()" (changed)="onMapChange($event)" />
+
+    <div class="submit__location">
+      @if (locating()) {
+        <span>Obteniendo ubicación…</span>
+      }
+      @if (locationMessage(); as message) {
+        <span class="submit__location-error" role="alert">{{ message }}</span>
+      }
+      @if (confirmed()) {
+        <span class="submit__location-ok">Ubicación confirmada</span>
+      } @else {
+        <span>Mové el mapa hasta el lugar y confirmá.</span>
+      }
+    </div>
+
+    <ion-button expand="block" fill="outline" class="submit__use-device" (click)="locate(true)" [disabled]="locating()">
       <ion-icon slot="start" name="location-outline"></ion-icon>
-      <div class="submit__location">
-        @if (locating()) {
-          <span>Obteniendo ubicación…</span>
-        } @else if (coordinates()) {
-          <span class="submit__location-ok">Ubicación capturada</span>
-        } @else if (locationMessage(); as message) {
-          <span class="submit__location-error" role="alert">{{ message }}</span>
-          <ion-button size="small" fill="outline" (click)="locate()">Reintentar</ion-button>
-        } @else {
-          <span>Ubicación no disponible</span>
-        }
-      </div>
-    </ion-item>
+      Usar mi posición actual
+    </ion-button>
+    <ion-button expand="block" class="submit__confirm" (click)="confirmLocation()" [disabled]="!pointSource()">
+      Confirmar ubicación
+    </ion-button>
   }
 
   @if (step() === 3) {

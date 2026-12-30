@@ -13,6 +13,7 @@ export const environment = {
   // live. This is the build default only — the device may override it from
   // the login screen (see `ServerConfig`).
   apiUrl: "/api",
+  tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
 };
 
 /*

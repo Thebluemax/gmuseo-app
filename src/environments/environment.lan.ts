@@ -21,4 +21,5 @@ export const environment = {
   production: true,
   appName: "Gmuseo",
   apiUrl: "http://192.168.0.154/api",
+  tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
 };
