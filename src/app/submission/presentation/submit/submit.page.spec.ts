@@ -53,7 +53,17 @@ class FakeCamera extends CameraPort {
     return Promise.resolve(this.gallery.shift() ?? []);
   }
 
-  capturePhotos(): Promise<CapturedPhoto[]> {
+  /** When set, a capture stays reducing until the test hands over its photos. */
+  held = false;
+  /** The person has not chosen yet: the dialog is open and nothing is reducing. */
+  choosing = false;
+  pending: ((photos: CapturedPhoto[]) => void)[] = [];
+
+  capturePhotos(onReducing?: () => void): Promise<CapturedPhoto[]> {
+    if (this.held) {
+      if (!this.choosing) onReducing?.();
+      return new Promise((resolve) => this.pending.push(resolve));
+    }
     if (this.failure) return Promise.reject(this.failure);
     return Promise.resolve(this.queue.shift() ?? []);
   }
@@ -964,6 +974,57 @@ describe('SubmitPage', () => {
       await page.submit();
 
       expect(submissions.sent[0].graffiti.state).toBeUndefined();
+    });
+  });
+
+  describe('photos still being reduced', () => {
+    async function readyToPublish(): Promise<void> {
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+    }
+
+    it('holds publishing and says so until they arrive, then sends them too', async () => {
+      await readyToPublish();
+      camera.held = true;
+      const adding = page.capture();
+      await settle();
+
+      await page.submit();
+      await settle();
+
+      expect(submissions.sent.length).toBe(0);
+      expect(page.canSubmit()).toBeFalse();
+      expect(text('.submit__reducing')).toBe('Reduciendo fotos');
+      expect((el.querySelector('.submit__publish') as HTMLIonButtonElement).disabled).toBeTrue();
+
+      camera.pending[0]([photo(2)]);
+      await adding;
+      await settle();
+
+      expect(el.querySelector('.submit__reducing')).toBeNull();
+      await page.submit();
+      expect(submissions.sent[0].files.length).toBe(2);
+    });
+
+    it('does not put into the next graffiti what arrives after publishing', async () => {
+      await readyToPublish();
+      camera.held = true;
+      camera.choosing = true;
+      spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      const adding = page.capture();
+      await page.submit();
+      expect(submissions.sent.length).toBe(1);
+
+      camera.pending[0]([photo(2)]);
+      await adding;
+      await settle();
+
+      expect(page.photos()).toEqual([]);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test/photo-2');
+      expect(page.reducing()).toBe(0);
     });
   });
 

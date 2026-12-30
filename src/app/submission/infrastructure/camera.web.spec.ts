@@ -80,3 +80,35 @@ describe('CameraWeb', () => {
     expect((error as PhotoReductionError).reduced[0].blob.type).toBe('image/jpeg');
   });
 });
+
+describe('the notice that reduction starts', () => {
+  for (const [name, camera] of [['CameraWeb', () => new CameraWeb()], ['CameraNative', () => new CameraNative()]] as const) {
+    it(`${name} gives it once photos are chosen in the gallery, not when it is closed`, async () => {
+      const onReducing = jasmine.createSpy('onReducing');
+      const click = spyOn(HTMLInputElement.prototype, 'click').and.callFake(function (this: HTMLInputElement) {
+        this.dispatchEvent(new Event('cancel'));
+      });
+      await camera().pickFromGallery(onReducing);
+      expect(onReducing).not.toHaveBeenCalled();
+
+      const file = await picture();
+      click.and.callFake(function (this: HTMLInputElement) {
+        const selection = new DataTransfer();
+        selection.items.add(file);
+        this.files = selection.files;
+        this.dispatchEvent(new Event('change'));
+      });
+      await camera().pickFromGallery(onReducing);
+      expect(onReducing).toHaveBeenCalledTimes(1);
+    });
+  }
+
+  it('CameraWeb gives it when the camera hands over files', async () => {
+    const onReducing = jasmine.createSpy('onReducing');
+    choose([await picture()]);
+
+    await new CameraWeb().capturePhotos(onReducing);
+
+    expect(onReducing).toHaveBeenCalledTimes(1);
+  });
+});

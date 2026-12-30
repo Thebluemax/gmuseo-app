@@ -106,6 +106,11 @@ export class SubmitPage implements OnInit {
   /** The location that will be sent: only the confirm button sets it. */
   readonly confirmed = signal<ConfirmedLocation | null>(null);
 
+  /** Selections being reduced: their photos are not in `photos` yet. */
+  readonly reducing = signal(0);
+  /** Which new graffiti the form is on: photos asked for on an earlier one are dropped. */
+  private formNumber = 0;
+
   readonly locating = signal(false);
   readonly submitting = signal(false);
   /** Bytes sent of the upload under way; `null` when there is none to report. */
@@ -159,7 +164,7 @@ export class SubmitPage implements OnInit {
   });
 
   readonly canSubmit = computed(
-    () => this.missing().length === 0 && !this.apiUnchecked() && !this.submitting()
+    () => this.missing().length === 0 && this.reducing() === 0 && !this.apiUnchecked() && !this.submitting()
   );
 
   constructor() {
@@ -221,28 +226,50 @@ export class SubmitPage implements OnInit {
   }
 
   capture(): Promise<void> {
-    return this.addFrom(() => this.camera.capturePhotos());
+    return this.addFrom((onReducing) => this.camera.capturePhotos(onReducing));
   }
 
   pickFromGallery(): Promise<void> {
-    return this.addFrom(() => this.camera.pickFromGallery());
+    return this.addFrom((onReducing) => this.camera.pickFromGallery(onReducing));
   }
 
   /** Camera and gallery feed the same selection, under the same limits. */
-  private async addFrom(source: () => Promise<CapturedPhoto[]>): Promise<void> {
+  private async addFrom(
+    source: (onReducing: () => void) => Promise<CapturedPhoto[]>
+  ): Promise<void> {
     this.photosError.set(null);
     this.error.set(null);
-    let captured: CapturedPhoto[];
+    const form = this.formNumber;
+    let reducing = false;
+    const onReducing = () => {
+      if (reducing || form !== this.formNumber) return;
+      reducing = true;
+      this.reducing.update((n) => n + 1);
+    };
+
+    let captured: CapturedPhoto[] = [];
     let reductionFailure: string | null = null;
+    let failure: string | null = null;
     try {
-      captured = await source();
+      captured = await source(onReducing);
     } catch (err) {
-      if (!(err instanceof PhotoReductionError)) {
-        this.error.set(err instanceof Error ? err.message : 'No se pudo añadir la foto.');
-        return;
+      if (err instanceof PhotoReductionError) {
+        captured = err.reduced;
+        reductionFailure = err.message;
+      } else {
+        failure = err instanceof Error ? err.message : 'No se pudo añadir la foto.';
       }
-      captured = err.reduced;
-      reductionFailure = err.message;
+    }
+
+    // Emptied meanwhile: none of this belongs to the graffiti now on screen.
+    if (form !== this.formNumber) {
+      captured.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      return;
+    }
+    if (reducing) this.reducing.update((n) => n - 1);
+    if (failure) {
+      this.error.set(failure);
+      return;
     }
     this.addPhotos(captured);
     if (reductionFailure) {
@@ -405,6 +432,8 @@ export class SubmitPage implements OnInit {
 
   /** Back to the empty form, releasing the previews. */
   private reset(): void {
+    this.formNumber++;
+    this.reducing.set(0);
     this.photos().forEach((p) => URL.revokeObjectURL(p.previewUrl));
     this.photos.set([]);
     this.categoryId.set('');

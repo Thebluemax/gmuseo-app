@@ -6,7 +6,7 @@ import { chooseImageFiles, toPhotos } from './image-files';
 /** Web capture via a hidden file input (`capture` hints the rear camera on mobile web). */
 @Injectable()
 export class CameraWeb extends CameraPort {
-  capturePhotos(): Promise<CapturedPhoto[]> {
+  capturePhotos(onReducing?: () => void): Promise<CapturedPhoto[]> {
     return new Promise((resolve, reject) => {
       const input = document.createElement('input');
       input.type = 'file';
@@ -19,6 +19,7 @@ export class CameraWeb extends CameraPort {
           reject(new Error('No se seleccionó ninguna imagen.'));
           return;
         }
+        onReducing?.();
         try {
           resolve(await toPhotos(files));
         } catch (err) {
@@ -29,7 +30,9 @@ export class CameraWeb extends CameraPort {
     });
   }
 
-  async pickFromGallery(): Promise<CapturedPhoto[]> {
-    return toPhotos(await chooseImageFiles());
+  async pickFromGallery(onReducing?: () => void): Promise<CapturedPhoto[]> {
+    const files = await chooseImageFiles();
+    if (files.length > 0) onReducing?.();
+    return toPhotos(files);
   }
 }

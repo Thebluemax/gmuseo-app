@@ -168,6 +168,10 @@
     </ion-button>
   }
 
+  @if (reducing() > 0) {
+    <ion-note class="hint submit__reducing" role="status">Reduciendo fotos</ion-note>
+  }
+
   @if (step() < steps.length) {
     <ion-button expand="block" class="submit__next" (click)="goTo(step() + 1)">Siguiente</ion-button>
   }
