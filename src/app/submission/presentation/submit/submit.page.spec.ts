@@ -4,6 +4,7 @@ import { provideRouter, Router } from '@angular/router';
 import { ToastController } from '@ionic/angular/standalone';
 
 import { SubmitPage } from './submit.page';
+import { SEARCH_DELAY_MS } from '../artist-picker/artist-picker.component';
 import { MAP_TILES } from '../location-map/map-tiles';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpSubmissionRepository } from '../../infrastructure/http-submission.repository';
@@ -101,8 +102,10 @@ class FakeSubmissionRepository extends SubmissionRepository {
     return Promise.resolve(this.altaV1);
   }
 
+  catalogue: Artist[] = [];
+
   searchArtists(): Promise<Artist[]> {
-    return Promise.resolve([]);
+    return Promise.resolve(this.catalogue);
   }
 }
 
@@ -795,6 +798,39 @@ describe('SubmitPage', () => {
 
       expect(text('.artist__chosen')).toContain('Nueva');
       expect(page.canSubmit()).toBeTrue();
+    });
+
+    describe('chosen in the picker', () => {
+      /** Typing and the pause after it, on the real input inside the page. */
+      async function type(value: string): Promise<void> {
+        el.querySelector('.artist__search')!
+          .dispatchEvent(new CustomEvent('ionInput', { detail: { value } }));
+        await new Promise((resolve) => setTimeout(resolve, SEARCH_DELAY_MS + 30));
+        await settle();
+      }
+
+      async function pickAndPublish(selector: string, typed: string): Promise<void> {
+        submissions.catalogue = [{ id: 'a1', name: 'Tinte Fino' }];
+        await filled();
+        await type(typed);
+        (el.querySelector(selector) as HTMLElement).click();
+        await settle();
+        await page.submit();
+      }
+
+      it('reaches the request as the `artist_id` of the suggestion', async () => {
+        await pickAndPublish('.artist__suggestion', 'tinte');
+
+        expect(submissions.sent[0].graffiti.artistId).toBe('a1');
+        expect(submissions.sent[0].graffiti.artistName).toBeUndefined();
+      });
+
+      it('reaches the request as the `artist_name` of a new one', async () => {
+        await pickAndPublish('.artist__create', 'Nueva');
+
+        expect(submissions.sent[0].graffiti.artistName).toBe('Nueva');
+        expect(submissions.sent[0].graffiti.artistId).toBeUndefined();
+      });
     });
 
     it('is neither offered nor sent to the previous API', async () => {
