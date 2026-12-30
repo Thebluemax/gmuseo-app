@@ -11,7 +11,7 @@ import { cameraOutline, locationOutline, closeOutline, arrowBackOutline } from '
 import { CameraPort } from '../../domain/ports/camera.port';
 import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import {
-  CapturedPhoto, ConfirmedLocation, Coordinates, GRAFFITI_STATES, GraffitiState, LocationError, LocationFailure, LocationSource,
+  ArtistChoice, CapturedPhoto, ConfirmedLocation, Coordinates, GRAFFITI_STATES, GraffitiState, LocationError, LocationFailure, LocationSource,
   PayloadTooLargeError,
   PhotoReductionError,  UnauthorizedError,
   UPLOAD_LIMITS, ValidationError,
@@ -19,6 +19,7 @@ import {
 import { SubmissionRepository, UploadProgress } from '../../domain/submission.repository';
 import { CreateGraffitiUseCase } from '../../application/create-graffiti.usecase';
 import { LocationMapComponent, MapChange, MapView } from '../location-map/location-map.component';
+import { ArtistPickerComponent } from '../artist-picker/artist-picker.component';
 import { CategoryService } from '../../../catalog/application/category.service';
 import { AuthService } from '../../../auth/application/auth.service';
 
@@ -57,7 +58,7 @@ const STREET_ZOOM = 17;
   imports: [
     IonContent, IonItem, IonSelect, IonSelectOption,
     IonButton, IonIcon, IonText, IonSpinner, IonNote, IonProgressBar, IonCheckbox,
-    FormsModule, RouterLink, LocationMapComponent,
+    FormsModule, RouterLink, LocationMapComponent, ArtistPickerComponent,
   ],
 })
 export class SubmitPage implements OnInit {
@@ -86,6 +87,8 @@ export class SubmitPage implements OnInit {
   private checkingApi = false;
 
   readonly categoryId = signal('');
+  /** Optional, and `null` for unknown authorship. */
+  readonly artist = signal<ArtistChoice | null>(null);
   /** Optional: nothing is chosen on the person's behalf. */
   readonly graffitiState = signal<GraffitiState | null>(null);
   readonly photos = signal<CapturedPhoto[]>([]);
@@ -340,6 +343,7 @@ export class SubmitPage implements OnInit {
           photos: this.photos(),
           declaredRights: this.declaredRights(),
           state: (this.altaV1() && this.graffitiState()) || undefined,
+          artist: (this.altaV1() && this.artist()) || undefined,
         },
         (progress) => this.progress.set(progress)
       );
@@ -373,6 +377,7 @@ export class SubmitPage implements OnInit {
     this.photos.set([]);
     this.categoryId.set('');
     this.graffitiState.set(null);
+    this.artist.set(null);
     this.declaredRights.set(false);
     this.step.set(1);
     this.dropPendingLocation();

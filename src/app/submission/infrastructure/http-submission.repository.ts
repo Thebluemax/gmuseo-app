@@ -31,6 +31,7 @@ export class HttpSubmissionRepository extends SubmissionRepository {
     // Omit artist_id when unset. Absence *is* unknown authorship: the server
     // stores no artist for the piece. There is no anonymous artist to send.
     if (graffiti.artistId) form.append('artist_id', graffiti.artistId);
+    if (graffiti.artistName) form.append('artist_name', graffiti.artistName);
     form.append('latitude', String(graffiti.latitude));
     form.append('longitude', String(graffiti.longitude));
     form.append('location_source', graffiti.locationSource);
@@ -102,11 +103,11 @@ export class HttpSubmissionRepository extends SubmissionRepository {
     }
   }
 
-  /** First page of the catalogue, for the optional picker in the advanced form. */
-  listArtists(): Promise<Artist[]> {
+  searchArtists(search: string): Promise<Artist[]> {
+    // Encoded by hand: HttpParams leaves `+` as it is, which the server reads as a space.
     return firstValueFrom(
       this.http
-        .get<{ data: ArtistDto[] }>(`${this.baseUrl}/v1/artists`)
+        .get<{ data: ArtistDto[] }>(`${this.baseUrl}/v1/artists?search=${encodeURIComponent(search)}`)
         .pipe(map((res) => res.data.map((dto) => ({ id: dto.id, name: dto.name }))))
     );
   }

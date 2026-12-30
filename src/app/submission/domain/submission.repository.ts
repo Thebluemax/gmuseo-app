@@ -22,6 +22,6 @@ export abstract class SubmissionRepository {
    * asked: an unknown server is treated as the previous one.
    */
   abstract supportsAltaV1(): Promise<boolean>;
-  /** Artists for the submission picker. */
-  abstract listArtists(): Promise<Artist[]>;
+  /** The first page of the artists whose name contains `search`. */
+  abstract searchArtists(search: string): Promise<Artist[]>;
 }

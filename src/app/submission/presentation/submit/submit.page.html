@@ -107,6 +107,8 @@
           Quitar estado
         </ion-button>
       }
+
+      <gm-artist-picker [(choice)]="artist" />
     }
 
     @if (photosError(); as message) {

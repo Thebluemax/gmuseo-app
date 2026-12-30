@@ -106,6 +106,23 @@ export interface Artist {
   name: string;
 }
 
+/**
+ * Who the person says painted it: a catalogue artist, or, with no `id`, a name
+ * that publishing adds to the catalogue.
+ */
+export interface ArtistChoice {
+  id?: string;
+  name: string;
+}
+
+export const ARTIST_NAME_MAX_LENGTH = 120;
+
+/** Whether two names are the same artist to the server: case and accents do not count. */
+export function sameArtistName(a: string, b: string): boolean {
+  const key = (name: string) => name.normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase().trim();
+  return key(a) === key(b);
+}
+
 /** What the person observed, with the label they read. The order is the one offered. */
 export const GRAFFITI_STATES = [
   { value: 'original', label: 'Original' },
@@ -130,6 +147,8 @@ export interface NewGraffiti {
    * at, and inventing one would be a placeholder for the absence of data.
    */
   artistId?: string; // UUID
+  /** A new artist, by name. Never together with `artistId`. */
+  artistName?: string;
   latitude: number;
   longitude: number;
   locationSource: LocationSource;

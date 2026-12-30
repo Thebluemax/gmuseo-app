@@ -90,7 +90,7 @@ class FakeSubmissionRepository extends SubmissionRepository {
     return Promise.resolve(this.altaV1);
   }
 
-  listArtists(): Promise<Artist[]> {
+  searchArtists(): Promise<Artist[]> {
     return Promise.resolve([]);
   }
 }
@@ -212,8 +212,8 @@ describe('SubmitPage', () => {
   }
 
   describe('the fields', () => {
-    /** Artist, description, latitude and longitude are not this form's business. */
-    it('shows the category, and no artist, description or coordinates', async () => {
+    /** Title, description, latitude and longitude are not this form's business. */
+    it('shows the category and the artist, and no description or coordinates', async () => {
       await render();
       await goTo(3);
 
@@ -221,7 +221,8 @@ describe('SubmitPage', () => {
       expect(el.querySelector('ion-select[label="Artista"]')).toBeNull();
       expect(el.querySelector('ion-textarea')).toBeNull();
       expect(el.querySelector('ion-toggle')).toBeNull();
-      expect(el.querySelector('ion-input')).toBeNull();
+      expect(Array.from(el.querySelectorAll('ion-input')).map((i) => (i as HTMLIonInputElement).label))
+        .toEqual(['Artista (opcional)']);
     });
 
     it('does not preselect a category on the person\'s behalf', async () => {
@@ -682,6 +683,75 @@ describe('SubmitPage', () => {
     });
   });
 
+  describe('the artist', () => {
+    async function filled(): Promise<void> {
+      // There are no routes here: leaving after a publish is not under test.
+      spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+    }
+
+    it('is offered and not required', async () => {
+      await filled();
+
+      expect(el.querySelector('gm-artist-picker')).not.toBeNull();
+      expect(page.canSubmit()).toBeTrue();
+      await page.submit();
+
+      expect(submissions.sent[0].graffiti.artistId).toBeUndefined();
+      expect(submissions.sent[0].graffiti.artistName).toBeUndefined();
+    });
+
+    it('is sent as `artist_id` alone when picked from the catalogue', async () => {
+      await filled();
+      page.artist.set({ id: 'a1', name: 'Tinte Fino' });
+
+      await page.submit();
+
+      expect(submissions.sent[0].graffiti.artistId).toBe('a1');
+      expect(submissions.sent[0].graffiti.artistName).toBeUndefined();
+    });
+
+    it('is sent by name, in the same request, when it is new', async () => {
+      await filled();
+      page.artist.set({ name: 'Nueva' });
+
+      await page.submit();
+
+      expect(submissions.sent.length).toBe(1);
+      expect(submissions.sent[0].graffiti.artistName).toBe('Nueva');
+      expect(submissions.sent[0].graffiti.artistId).toBeUndefined();
+    });
+
+    it('stays chosen across steps and after a publish that fails', async () => {
+      await filled();
+      page.artist.set({ name: 'Nueva' });
+      submissions.failure = new Error('boom');
+
+      await goTo(1);
+      await goTo(3);
+      await page.submit();
+      await settle();
+
+      expect(text('.artist__chosen')).toContain('Nueva');
+      expect(page.canSubmit()).toBeTrue();
+    });
+
+    it('is neither offered nor sent to the previous API', async () => {
+      submissions.altaV1 = false;
+      await filled();
+      page.artist.set({ name: 'Nueva' });
+
+      expect(el.querySelector('gm-artist-picker')).toBeNull();
+      await page.submit();
+
+      expect(submissions.sent[0].graffiti.artistName).toBeUndefined();
+    });
+  });
+
   describe('the observed state', () => {
     function stateSelect(): HTMLIonSelectElement {
       return el.querySelector('.submit__state') as HTMLIonSelectElement;
@@ -983,6 +1053,7 @@ describe('SubmitPage', () => {
       expect(submissions.sent[0].graffiti).toEqual({
         category: CATEGORIES[1].id,
         artistId: undefined,
+        artistName: undefined,
         latitude: jasmine.any(Number) as unknown as number,
         longitude: jasmine.any(Number) as unknown as number,
         locationSource: 'device',

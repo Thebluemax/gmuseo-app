@@ -218,17 +218,20 @@ describe('HttpSubmissionRepository', () => {
     });
   });
 
-  it('reads the artist list from the paginated envelope', async () => {
-    const pending = repo.listArtists();
+  it('searches the artists by name, encoding the text, and reads the first page', async () => {
+    const pending = repo.searchArtists('a+b & %');
 
-    http.expectOne(`${BASE_URL}/v1/artists`).flush({
-      data: [{ id: ARTIST, name: 'Artur Artist', bio: null, instagram: null, website: null, graffiti_count: 3 }],
-      links: { first: null, last: null, prev: null, next: null },
-      meta: { current_page: 1, from: 1, last_page: 1, per_page: 20, to: 1, total: 1 },
+    http.expectOne(`${BASE_URL}/v1/artists?search=a%2Bb%20%26%20%25`).flush({
+      data: [{ id: ARTIST, name: 'Artur Artist', bio: null, graffiti_count: 3 }],
     });
 
-    const artists = await pending;
+    expect(await pending).toEqual([{ id: ARTIST, name: 'Artur Artist' }]);
+  });
 
-    expect(artists).toEqual([{ id: ARTIST, name: 'Artur Artist' }]);
+  it('sends a new artist by name', async () => {
+    await repo.create({ ...base(), artistName: 'Nueva' }, [PHOTO()]);
+
+    expect(xhr.form?.get('artist_name')).toBe('Nueva');
+    expect(xhr.form?.has('artist_id')).toBeFalse();
   });
 });

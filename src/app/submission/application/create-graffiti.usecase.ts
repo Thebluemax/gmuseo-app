@@ -1,11 +1,13 @@
 import { inject, Injectable } from '@angular/core';
 import { SubmissionRepository, UploadProgressListener } from '../domain/submission.repository';
-import { CapturedPhoto, ConfirmedLocation, GraffitiState } from '../domain/models/submission.model';
+import {
+  ArtistChoice, CapturedPhoto, ConfirmedLocation, GraffitiState,
+} from '../domain/models/submission.model';
 
 export interface CreateGraffitiInput {
   category: string;
   /** Absent for unknown authorship, which is how most pieces are filed. */
-  artistId?: string;
+  artist?: ArtistChoice;
   location: ConfirmedLocation;
   photos: CapturedPhoto[];
   declaredRights: boolean;
@@ -23,7 +25,8 @@ export class CreateGraffitiUseCase {
     return this.repo.create(
       {
         category: input.category,
-        artistId: input.artistId,
+        artistId: input.artist?.id,
+        artistName: input.artist && !input.artist.id ? input.artist.name : undefined,
         latitude: toFourDecimals(coordinates.latitude),
         longitude: toFourDecimals(coordinates.longitude),
         locationSource: source,
