@@ -102,7 +102,9 @@ export class HttpSubmissionRepository extends SubmissionRepository {
         .get<{ data?: { features?: string[] } }>(`${this.baseUrl}/v1/version`)
         .pipe(timeout(VERSION_TIMEOUT_MS))
     );
-    return res.data?.features?.includes('alta-v1') ?? false;
+    // Anything else (a captive portal, a proxy) is no answer about this server.
+    if (!res?.data) throw new Error('La respuesta de versión no es válida.');
+    return res.data.features?.includes('alta-v1') ?? false;
   }
 
   /**

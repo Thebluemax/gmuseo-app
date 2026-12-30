@@ -124,6 +124,8 @@ Detailed spec: `~/workspace/src/github.com/backend/GMuseo/openapi.yaml` (source 
 
 **Meta:** `GET /api/v1/version`, `GET /api/v1/health` — public
 
+**`alta-v1` check:** the submit form asks `/api/v1/version` when opened (5 s) and holds publishing while it waits. The last valid answer is kept per server in Capacitor Preferences (`AltaV1Store`). A failed check after an `alta-v1` answer shows state and artist and blocks publishing until a retry succeeds; otherwise the server is treated as the previous API.
+
 ### Media
 
 Photo URLs (`cover`, `files.lg|md|sm|thumb`) are used exactly as published by the API. The backend's `AWS_URL` decides where media lives; the client never re-roots them. Production points to the API's own host (`https://gmuseo.maximilianofernandez.net/media/…`). LAN backends point to their own MinIO proxy.

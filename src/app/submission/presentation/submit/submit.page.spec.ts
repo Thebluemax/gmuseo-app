@@ -15,6 +15,7 @@ import { LocationMapComponent } from '../location-map/location-map.component';
 import { By } from '@angular/platform-browser';
 import { CameraPort } from '../../domain/ports/camera.port';
 import { GeolocationPort } from '../../domain/ports/geolocation.port';
+import { AltaV1Store } from '../../domain/alta-v1.store';
 import { SubmissionRepository, UploadProgressListener } from '../../domain/submission.repository';
 import {
   Artist, CapturedPhoto, Coordinates, LocationError, LocationFailure, NewGraffiti,
@@ -138,6 +139,20 @@ class FakeSubmissionRepository extends SubmissionRepository {
   }
 }
 
+/** What the device keeps between restarts. */
+class FakeAltaV1Store extends AltaV1Store {
+  saved: boolean | null = null;
+
+  get(): Promise<boolean | null> {
+    return Promise.resolve(this.saved);
+  }
+
+  set(announced: boolean): Promise<void> {
+    this.saved = announced;
+    return Promise.resolve();
+  }
+}
+
 class FakeCategoryRepository extends CategoryRepository {
   failure: Error | null = null;
   calls = 0;
@@ -165,6 +180,7 @@ describe('SubmitPage', () => {
   let geolocation: FakeGeolocation;
   let submissions: FakeSubmissionRepository;
   let categories: FakeCategoryRepository;
+  let store: FakeAltaV1Store;
   let forceLogout: jasmine.Spy;
 
   beforeEach(async () => {
@@ -172,6 +188,7 @@ describe('SubmitPage', () => {
     geolocation = new FakeGeolocation();
     submissions = new FakeSubmissionRepository();
     categories = new FakeCategoryRepository();
+    store = new FakeAltaV1Store();
     forceLogout = jasmine.createSpy('forceLogout').and.resolveTo();
     spyOn(URL, 'revokeObjectURL');
 
@@ -184,6 +201,7 @@ describe('SubmitPage', () => {
         { provide: GeolocationPort, useValue: geolocation },
         { provide: MAP_TILES, useValue: { url: 'data:,', attribution: 'OpenStreetMap' } },
         { provide: SubmissionRepository, useValue: submissions },
+        { provide: AltaV1Store, useValue: store },
         { provide: CategoryRepository, useValue: categories },
         { provide: AuthService, useValue: { forceLogout } },
         {
@@ -760,11 +778,73 @@ describe('SubmitPage', () => {
       expect(submissions.sent[0].graffiti.state).toBeUndefined();
     });
 
-    it('publishes when the server could never be asked', async () => {
+    it('publishes when the server could never be asked, with no state or artist', async () => {
       submissions.versionFailure = new Error('down');
       await filled();
 
       expect(el.querySelector('.submit__api-error')).toBeNull();
+      expect(el.querySelector('.submit__state')).toBeNull();
+      expect(el.querySelector('gm-artist-picker')).toBeNull();
+      page.graffitiState.set('covered');
+      page.artist.set({ name: 'Nueva' });
+      await page.submit();
+
+      expect(submissions.sent[0].graffiti.state).toBeUndefined();
+      expect(submissions.sent[0].graffiti.artistName).toBeUndefined();
+      expect(store.saved).toBeNull();
+    });
+
+    it('keeps the last valid answer, which a failed check does not change', async () => {
+      await filled();
+      expect(store.saved).toBeTrue();
+
+      submissions.versionFailure = new Error('down');
+      page.ionViewWillEnter();
+      await settle();
+
+      expect(store.saved).toBeTrue();
+    });
+
+    it('after a restart, shows state and artist and blocks until a retry succeeds', async () => {
+      store.saved = true;
+      submissions.versionFailure = new Error('down');
+      await filled();
+
+      expect(el.querySelector('.submit__state')).not.toBeNull();
+      expect(el.querySelector('gm-artist-picker')).not.toBeNull();
+      expect(el.querySelector('.submit__api-error')).not.toBeNull();
+      page.graffitiState.set('covered');
+      await page.submit();
+      expect(submissions.sent.length).toBe(0);
+
+      submissions.versionFailure = null;
+      (el.querySelector('.submit__api-error ion-button') as HTMLElement).click();
+      await settle();
+      await page.submit();
+
+      expect(submissions.sent[0].graffiti.state).toBe('covered');
+    });
+
+    it('does not block when the last valid answer had no alta-v1', async () => {
+      store.saved = false;
+      submissions.versionFailure = new Error('down');
+      await filled();
+
+      expect(el.querySelector('.submit__state')).toBeNull();
+      expect(el.querySelector('.submit__api-error')).toBeNull();
+      expect(page.canSubmit()).toBeTrue();
+    });
+
+    it('lifts the block for good once a rollback answers without alta-v1', async () => {
+      store.saved = true;
+      submissions.altaV1 = false;
+      await filled();
+      expect(store.saved).toBeFalse();
+
+      submissions.versionFailure = new Error('down');
+      page.ionViewWillEnter();
+      await settle();
+
       expect(page.canSubmit()).toBeTrue();
     });
 

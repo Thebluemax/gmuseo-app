@@ -236,6 +236,10 @@ describe('HttpSubmissionRepository', () => {
       }
     });
 
+    it('rejects an answer that is not the version one, so it replaces nothing', async () => {
+      await expectAsync(answer({})).toBeRejected();
+    });
+
     it('rejects when the server cannot be asked', async () => {
       await expectAsync(answer(null, 500)).toBeRejected();
     });

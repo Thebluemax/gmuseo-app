@@ -16,6 +16,7 @@ import {
   PhotoReductionError,  UnauthorizedError,
   UPLOAD_LIMITS, ValidationError,
 } from '../../domain/models/submission.model';
+import { AltaV1Store } from '../../domain/alta-v1.store';
 import { SubmissionRepository, UploadProgress } from '../../domain/submission.repository';
 import { CreateGraffitiUseCase } from '../../application/create-graffiti.usecase';
 import { LocationMapComponent, MapChange, MapView } from '../location-map/location-map.component';
@@ -67,6 +68,7 @@ export class SubmitPage implements OnInit {
   private geolocation = inject(GeolocationPort);
   private createGraffiti = inject(CreateGraffitiUseCase);
   private submissions = inject(SubmissionRepository);
+  private altaV1Store = inject(AltaV1Store);
   private router = inject(Router);
   private auth = inject(AuthService);
   private toast = inject(ToastController);
@@ -87,6 +89,8 @@ export class SubmitPage implements OnInit {
   readonly altaV1 = signal(false);
   /** The server is being asked: publishing waits, what to send is not known. */
   readonly checkingApi = signal(false);
+  /** This session's copy of the last valid answer, should the device fail to keep it. */
+  private lastAnswer: boolean | null = null;
   /**
    * The server had announced `alta-v1` and can no longer be asked. Publishing
    * waits: the state and the artist on offer must not be dropped unsaid.
@@ -193,15 +197,25 @@ export class SubmitPage implements OnInit {
     if (this.step() === 2) this.locateIfUnknown();
   }
 
-  /** A server never known to have `alta-v1` is treated as the previous one. */
+  /**
+   * A failed check is judged by the last valid answer of this server, also from
+   * before a restart. Never known to have `alta-v1`, it is the previous API.
+   */
   async checkApi(): Promise<void> {
     if (this.checkingApi()) return;
     this.checkingApi.set(true);
     try {
-      this.altaV1.set(await this.submissions.supportsAltaV1());
+      const answer = await this.submissions.supportsAltaV1();
+      this.lastAnswer = answer;
+      this.altaV1.set(answer);
       this.apiUnchecked.set(false);
+      // Not kept: this session still has it.
+      await this.altaV1Store.set(answer).catch(() => undefined);
     } catch {
-      this.apiUnchecked.set(this.altaV1());
+      const announced =
+        (this.lastAnswer ?? await this.altaV1Store.get().catch(() => null)) === true;
+      this.altaV1.set(announced);
+      this.apiUnchecked.set(announced);
     } finally {
       this.checkingApi.set(false);
     }

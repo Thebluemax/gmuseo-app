@@ -12,6 +12,7 @@ import { TabsPage } from '../../../shell/tabs.page';
 import { CameraPort } from '../../domain/ports/camera.port';
 import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import { SubmissionRepository } from '../../domain/submission.repository';
+import { AltaV1Store } from '../../domain/alta-v1.store';
 import { Coordinates, LocationError } from '../../domain/models/submission.model';
 import { CategoryRepository } from '../../../catalog/domain/category.repository';
 import { AuthService } from '../../../auth/application/auth.service';
@@ -73,6 +74,10 @@ describe('SubmitPage, opened again', () => {
             create: () => Promise.resolve('new-id'),
             supportsAltaV1: () => Promise.resolve(false),
           },
+        },
+        {
+          provide: AltaV1Store,
+          useValue: { get: () => Promise.resolve(null), set: () => Promise.resolve() },
         },
         { provide: CategoryRepository, useValue: { getList: () => Promise.resolve([CATEGORY]) } },
         { provide: AuthService, useValue: {} },
