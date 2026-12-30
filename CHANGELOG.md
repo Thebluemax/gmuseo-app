@@ -8,7 +8,21 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
 
 ## [Unreleased]
 
+### Changed
+- **Up to 6 photos of 4 MB each** (`subida-fotos-reducidas`). Photos are reduced
+  to a 2048 px long side. One that cannot be reduced, or is still too big, is
+  not sent, and the form asks for another.
+- **The form has three steps** (`alta-primera-version`): photos, location and
+  publication. The location is picked on an OpenStreetMap map and has to be
+  confirmed; it no longer needs the GPS.
+- **Observed state**, optional, with five new values.
+
+### Added
+- **Privacy notice**, linked from the form and the profile.
+
 ### Fixed
+- **A request too large** is told apart from a lost connection when the server
+  says so.
 - **Swiping the feed with a mouse.** The photo started a native image drag, so
   no swipe ever finished. It can no longer be dragged, and neither can the
   artist link, where a swipe starting on it had the same problem.
