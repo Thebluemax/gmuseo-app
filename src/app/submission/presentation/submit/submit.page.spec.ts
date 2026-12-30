@@ -161,6 +161,11 @@ describe('SubmitPage', () => {
     return el.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
   }
 
+  async function goTo(step: number): Promise<void> {
+    page.goTo(step);
+    await settle();
+  }
+
   function submitButton(): HTMLElement {
     return Array.from(el.querySelectorAll('ion-button')).find(
       (b) => b.textContent?.trim() === 'Publicar'
@@ -171,6 +176,7 @@ describe('SubmitPage', () => {
     /** Artist, state, description, latitude and longitude are not this form's business. */
     it('shows photos and category, and nothing the API treats as optional', async () => {
       await render();
+      await goTo(3);
 
       expect(el.querySelector('ion-select[label="Categoría"]')).not.toBeNull();
       expect(el.querySelector('ion-select[label="Artista"]')).toBeNull();
@@ -191,7 +197,7 @@ describe('SubmitPage', () => {
     it('is disabled and says a photo is missing when there is none', async () => {
       await render();
       page.categoryId.set(CATEGORIES[0].id);
-      await settle();
+      await goTo(3);
 
       expect(page.canSubmit()).toBeFalse();
       expect(submitButton().hasAttribute('disabled')).toBeTrue();
@@ -201,6 +207,7 @@ describe('SubmitPage', () => {
     it('is disabled and says the category is missing when photos are chosen but no category', async () => {
       await render();
       await takePhotos(photo(1));
+      await goTo(3);
 
       expect(page.canSubmit()).toBeFalse();
       expect(text('.submit__missing')).toBe('Falta: la categoría.');
@@ -211,7 +218,7 @@ describe('SubmitPage', () => {
       await render();
       await takePhotos(photo(1));
       page.categoryId.set(CATEGORIES[0].id);
-      await settle();
+      await goTo(3);
 
       expect(page.canSubmit()).toBeFalse();
       expect(text('.submit__missing')).toBe('Falta: la ubicación.');
@@ -221,7 +228,7 @@ describe('SubmitPage', () => {
       await render();
       await takePhotos(photo(1));
       page.categoryId.set(CATEGORIES[0].id);
-      await settle();
+      await goTo(3);
 
       expect(page.canSubmit()).toBeTrue();
       expect(el.querySelector('.submit__missing')).toBeNull();
@@ -232,6 +239,7 @@ describe('SubmitPage', () => {
     it('explains a denied permission and how to grant it', async () => {
       geolocation.failure = 'permission_denied';
       await render();
+      await goTo(2);
 
       expect(text('.submit__location-error')).toContain('permiso está denegado');
       expect(text('.submit__location-error')).toContain('ajustes del dispositivo');
@@ -240,6 +248,7 @@ describe('SubmitPage', () => {
     it('asks to switch location on when the service is off, not for the permission again', async () => {
       geolocation.failure = 'unavailable';
       await render();
+      await goTo(2);
 
       expect(text('.submit__location-error')).toContain('está desactivada');
       expect(text('.submit__location-error')).not.toContain('permiso');
@@ -248,6 +257,7 @@ describe('SubmitPage', () => {
     it('offers to try again when no fix arrived in time', async () => {
       geolocation.failure = 'timeout';
       await render();
+      await goTo(2);
 
       expect(text('.submit__location-error')).toContain('a tiempo');
       expect(el.querySelector('.submit__location ion-button')?.textContent?.trim()).toBe('Reintentar');
@@ -264,7 +274,7 @@ describe('SubmitPage', () => {
 
       geolocation.failure = null;
       await page.locate();
-      await settle();
+      await goTo(2);
 
       expect(page.coordinates()).toEqual(HERE);
       expect(page.photos().length).toBe(2);
@@ -288,6 +298,7 @@ describe('SubmitPage', () => {
 
     it('blocks publishing until it arrives, even with an earlier one held', async () => {
       await filled();
+      await goTo(3);
       geolocation.held = true;
 
       void page.locate();
@@ -354,6 +365,50 @@ describe('SubmitPage', () => {
 
       expect(page.coordinates()).toBeNull();
       expect(page.locating()).toBeFalse();
+    });
+  });
+
+  describe('the three steps', () => {
+    function shown(): string | null {
+      return text('.submit__step');
+    }
+
+    async function click(selector: string): Promise<void> {
+      (el.querySelector(selector) as HTMLElement).click();
+      await settle();
+    }
+
+    it('goes through photos, location and publication, in that order', async () => {
+      await render();
+      expect(shown()).toBe('Paso 1 de 3: Fotos');
+      expect(el.querySelector('.submit__previous')).toBeNull();
+      expect(submitButton()).toBeUndefined();
+
+      await click('.submit__next');
+      expect(shown()).toBe('Paso 2 de 3: Ubicación');
+
+      await click('.submit__next');
+      expect(shown()).toBe('Paso 3 de 3: Publicación');
+      expect(el.querySelector('.submit__next')).toBeNull();
+      expect(submitButton()).not.toBeUndefined();
+    });
+
+    it('keeps what was chosen when going back', async () => {
+      await render();
+      await takePhotos(photo(1), photo(2));
+      await goTo(3);
+      page.categoryId.set(CATEGORIES[1].id);
+      await settle();
+
+      await click('.submit__previous');
+      await click('.topbar__back');
+
+      expect(shown()).toBe('Paso 1 de 3: Fotos');
+      expect(el.querySelectorAll('.thumb__img').length).toBe(2);
+
+      await goTo(3);
+      expect((el.querySelector('ion-select') as HTMLIonSelectElement).value).toBe(CATEGORIES[1].id);
+      expect(page.coordinates()).toEqual(HERE);
     });
   });
 
@@ -437,7 +492,7 @@ describe('SubmitPage', () => {
       await settle();
 
       await page.submit();
-      await settle();
+      await goTo(3);
 
       expect(text('.submit__photos-error')).toBe('The files.0 must not be greater than 10240 kilobytes.');
       expect(page.photos().length).toBe(2);
@@ -487,6 +542,7 @@ describe('SubmitPage', () => {
     it('says the catalogue did not load and offers a retry instead of an empty selector', async () => {
       categories.failure = new Error('backend down');
       await render();
+      await goTo(3);
 
       expect(el.querySelector('ion-select')).toBeNull();
       expect(text('.submit__catalogue-error ion-note')).toBe('No se pudo cargar las categorías.');
@@ -498,6 +554,7 @@ describe('SubmitPage', () => {
       await render();
 
       categories.failure = null;
+      await goTo(3);
       await page.loadCategories();
       await settle();
 

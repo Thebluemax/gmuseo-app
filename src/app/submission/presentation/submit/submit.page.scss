@@ -52,6 +52,12 @@ ion-content {
   }
 }
 
+.submit__step {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ion-color-medium);
+}
+
 .thumbs {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

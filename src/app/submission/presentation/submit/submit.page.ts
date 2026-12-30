@@ -19,6 +19,9 @@ import { CreateGraffitiUseCase } from '../../application/create-graffiti.usecase
 import { CategoryService } from '../../../catalog/application/category.service';
 import { AuthService } from '../../../auth/application/auth.service';
 
+/** The steps of the form, in order. */
+const STEPS = ['Fotos', 'Ubicación', 'Publicación'] as const;
+
 /**
  * What each location failure means for the person, and what fixes it. Three
  * cases, three actions: grant the permission, switch location on, or wait and
@@ -34,10 +37,10 @@ const LOCATION_MESSAGES: Record<LocationFailure, string> = {
 };
 
 /**
- * The prototype's form: photos and a category. Coordinates come from the
- * device without being asked for; artist, state and description exist in the
- * API but not here. Sending is disabled until the three things are in, and the
- * form says which one is missing instead of leaving a dead button.
+ * The form in three steps: photos, location and publication data. Everything
+ * chosen is held here, so moving between steps loses nothing. Sending is
+ * disabled until the required things are in, and the form says which one is
+ * missing instead of leaving a dead button.
  */
 @Component({
   selector: 'gm-submit',
@@ -60,6 +63,10 @@ export class SubmitPage implements OnInit {
   readonly categoryService = inject(CategoryService);
 
   readonly limits = UPLOAD_LIMITS;
+  readonly steps = STEPS;
+
+  /** The step on screen, from 1. */
+  readonly step = signal(1);
 
   readonly categoryId = signal('');
   readonly photos = signal<CapturedPhoto[]>([]);
@@ -128,8 +135,19 @@ export class SubmitPage implements OnInit {
     await this.categoryService.loadList();
   }
 
+  /** To the previous step; from the first one, out of the form. */
   back(): void {
+    if (this.step() > 1) this.goTo(this.step() - 1);
+    else this.leave();
+  }
+
+  /** Out of the form; what was chosen is still there on the way back. */
+  leave(): void {
     this.router.navigate(['/tabs/catalog']);
+  }
+
+  goTo(step: number): void {
+    this.step.set(Math.min(STEPS.length, Math.max(1, step)));
   }
 
   async capture(): Promise<void> {
@@ -253,6 +271,7 @@ export class SubmitPage implements OnInit {
     this.photos().forEach((p) => URL.revokeObjectURL(p.previewUrl));
     this.photos.set([]);
     this.categoryId.set('');
+    this.step.set(1);
     this.locationRequest++;
     this.locating.set(false);
     this.coordinates.set(null);

@@ -175,10 +175,13 @@ describe('SubmitPage, opened again', () => {
     position = SECOND;
     await open('/tabs/submit');
 
-    const el: HTMLElement = fixture.debugElement.query(By.directive(SubmitPage)).nativeElement;
+    const el = host();
     expect(form()).withContext('Ionic reuses the cached page').toBe(first);
+    expect(form().step()).toBe(1);
     expect(el.querySelectorAll('.thumb__img').length).toBe(0);
     expect(form().categoryId()).toBe('');
+    form().goTo(3);
+    await settle();
     expect((el.querySelector('ion-select') as HTMLIonSelectElement).value).toBe('');
     expect(form().coordinates()).toEqual(SECOND);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test/photo-1');
