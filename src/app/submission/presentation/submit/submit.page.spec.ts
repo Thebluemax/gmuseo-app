@@ -5,6 +5,8 @@ import { ToastController } from '@ionic/angular/standalone';
 
 import { SubmitPage } from './submit.page';
 import { MAP_TILES } from '../location-map/map-tiles';
+import { LocationMapComponent } from '../location-map/location-map.component';
+import { By } from '@angular/platform-browser';
 import { CameraPort } from '../../domain/ports/camera.port';
 import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import { SubmissionRepository, UploadProgressListener } from '../../domain/submission.repository';
@@ -997,6 +999,87 @@ describe('SubmitPage', () => {
       expect(text('.submit__error')).toContain('Revisá la conexión');
       expect(page.photos().length).toBe(1);
       expect(page.canSubmit()).toBeTrue();
+    });
+  });
+
+  describe('a 422 from the new API', () => {
+    async function rejected(field: string): Promise<void> {
+      // There are no routes here: leaving after a publish is not under test.
+      spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      await render();
+      await takePhotos(photo(1), photo(2));
+      page.categoryId.set(CATEGORIES[1].id);
+      await goTo(2);
+      await moveMap(THERE);
+      await confirmLocation();
+      await declare();
+      page.graffitiState.set('covered');
+      page.artist.set({ name: 'Nueva' });
+      submissions.failure = new ValidationError(`The ${field} is invalid.`, { [field]: ['x'] });
+      await page.submit();
+      await goTo(3);
+    }
+
+    it('shows the reason and keeps everything chosen, without resending', async () => {
+      await rejected('category');
+
+      expect(text('.submit__photos-error')).toBe('The category is invalid.');
+      expect(submissions.sent.length).toBe(1);
+      expect(page.photos().length).toBe(2);
+      expect(page.categoryId()).toBe(CATEGORIES[1].id);
+      expect(page.confirmed()).toEqual({ coordinates: THERE, source: 'manual' });
+      expect(page.graffitiState()).toBe('covered');
+      expect(page.artist()).toEqual({ name: 'Nueva' });
+      expect(page.declaredRights()).toBeTrue();
+    });
+
+    it('lets the person take the state off and publish again, when it is about the state', async () => {
+      await rejected('state');
+      submissions.failure = null;
+
+      (el.querySelector('.submit__clear-state') as HTMLElement).click();
+      await settle();
+      await page.submit();
+
+      expect(submissions.sent.length).toBe(2);
+      expect(submissions.sent[1].graffiti.state).toBeUndefined();
+      expect(submissions.sent[1].graffiti.artistName).toBe('Nueva');
+      expect(submissions.sent[1].files.length).toBe(2);
+    });
+  });
+
+  describe('the order of the photos', () => {
+    it('sends them as chosen, so the one left first is the cover', async () => {
+      spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      await render();
+      await takePhotos(photo(1, 10), photo(2, 20));
+      await takePhotos(photo(3, 30));
+      page.removePhoto(0);
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+
+      await page.submit();
+
+      expect(submissions.sent[0].files.map((f) => f.size)).toEqual([20, 30]);
+    });
+  });
+
+  describe('a map whose tiles do not load', () => {
+    it('says so on the location step and keeps what was chosen', async () => {
+      await render();
+      await takePhotos(photo(1));
+      await confirmLocation();
+      const map = fixture.debugElement.query(By.directive(LocationMapComponent))
+        .componentInstance as LocationMapComponent;
+
+      map.tilesFailed.set(true);
+      await settle();
+
+      expect(text('.map__error')).toContain('No se pudo cargar el mapa');
+      expect(el.querySelector('.map__error ion-button')).not.toBeNull();
+      expect(page.confirmed()?.coordinates).toEqual(HERE);
+      expect(page.photos().length).toBe(1);
     });
   });
 
