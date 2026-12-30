@@ -857,7 +857,10 @@ describe('SubmitPage', () => {
       page.ionViewWillEnter();
       await settle();
 
-      expect(text('.submit__api-error ion-note')).toBe('No pudimos comprobar la versión de la API.');
+      expect(text('.submit__api-error ion-note')).toBe(
+        'No hemos podido comprobar la versión del servidor. Reintenta.'
+      );
+      expect(text('.submit__api-error ion-button')).toBe('Reintentar');
       expect((submitButton() as HTMLIonButtonElement).disabled).toBeTrue();
       await page.submit();
       expect(submissions.sent.length).toBe(0);
