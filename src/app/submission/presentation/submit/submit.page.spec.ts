@@ -304,6 +304,20 @@ describe('SubmitPage', () => {
       expect(page.declaredRights()).toBeFalse();
     });
 
+    /** Nobody can agree to a sentence cut off with an ellipsis. */
+    it('shows the whole text on a narrow screen', async () => {
+      await allButTheDeclaration();
+      document.body.appendChild(el);
+      el.style.display = 'block';
+      el.style.width = '320px';
+      await settle();
+
+      const label = checkbox().shadowRoot!.querySelector('[part="label"]') as HTMLElement;
+      expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+      expect(label.offsetHeight).toBeGreaterThan(30);
+      el.remove();
+    });
+
     it('blocks publishing and says so while it is not ticked', async () => {
       await allButTheDeclaration();
 

@@ -127,6 +127,10 @@ ion-content {
   padding: 8px 0;
 }
 
+.submit__declaration::part(label) {
+  white-space: normal;
+}
+
 .submit__missing {
   display: block;
   margin-top: 12px;
