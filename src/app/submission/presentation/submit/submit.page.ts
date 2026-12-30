@@ -16,6 +16,7 @@ import {
   PhotoReductionError,  UnauthorizedError,
   UPLOAD_LIMITS, ValidationError,
 } from '../../domain/models/submission.model';
+import { SubmissionRepository } from '../../domain/submission.repository';
 import { CreateGraffitiUseCase } from '../../application/create-graffiti.usecase';
 import { LocationMapComponent, MapChange, MapView } from '../location-map/location-map.component';
 import { CategoryService } from '../../../catalog/application/category.service';
@@ -63,6 +64,7 @@ export class SubmitPage implements OnInit {
   private camera = inject(CameraPort);
   private geolocation = inject(GeolocationPort);
   private createGraffiti = inject(CreateGraffitiUseCase);
+  private submissions = inject(SubmissionRepository);
   private router = inject(Router);
   private auth = inject(AuthService);
   private toast = inject(ToastController);
@@ -74,6 +76,14 @@ export class SubmitPage implements OnInit {
 
   /** The step on screen, from 1. */
   readonly step = signal(1);
+
+  /**
+   * Whether the server takes what only `alta-v1` does: the observed state, and
+   * later the artist and the address search. Neither offered nor sent until it
+   * says so.
+   */
+  readonly altaV1 = signal(false);
+  private checkingApi = false;
 
   readonly categoryId = signal('');
   /** Optional: nothing is chosen on the person's behalf. */
@@ -130,6 +140,7 @@ export class SubmitPage implements OnInit {
 
   ngOnInit(): void {
     void this.loadCategories();
+    void this.checkApi();
   }
 
   /**
@@ -138,7 +149,16 @@ export class SubmitPage implements OnInit {
    * it again.
    */
   ionViewWillEnter(): void {
+    // The server may have changed since: updated, rolled back, or another one.
+    void this.checkApi();
     if (this.step() === 2) this.locateIfUnknown();
+  }
+
+  private async checkApi(): Promise<void> {
+    if (this.checkingApi) return;
+    this.checkingApi = true;
+    this.altaV1.set(await this.submissions.supportsAltaV1());
+    this.checkingApi = false;
   }
 
   /**
@@ -300,7 +320,7 @@ export class SubmitPage implements OnInit {
         category: this.categoryId(),
         coordinates,
         photos: this.photos(),
-        state: this.graffitiState() ?? undefined,
+        state: (this.altaV1() && this.graffitiState()) || undefined,
       });
       // Published: this same instance is what the next new graffiti opens on.
       this.reset();

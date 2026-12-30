@@ -88,23 +88,25 @@
       </ion-item>
     }
 
-    <ion-item lines="full">
-      <ion-select
-        class="submit__state"
-        label="Estado (opcional)"
-        labelPlacement="floating"
-        [ngModel]="graffitiState()"
-        (ngModelChange)="graffitiState.set($event)"
-        placeholder="Sin indicar">
-        @for (state of states; track state.value) {
-          <ion-select-option [value]="state.value">{{ state.label }}</ion-select-option>
-        }
-      </ion-select>
-    </ion-item>
-    @if (graffitiState()) {
-      <ion-button size="small" fill="clear" class="submit__clear-state" (click)="graffitiState.set(null)">
-        Quitar estado
-      </ion-button>
+    @if (altaV1()) {
+      <ion-item lines="full">
+        <ion-select
+          class="submit__state"
+          label="Estado (opcional)"
+          labelPlacement="floating"
+          [ngModel]="graffitiState()"
+          (ngModelChange)="graffitiState.set($event)"
+          placeholder="Sin indicar">
+          @for (state of states; track state.value) {
+            <ion-select-option [value]="state.value">{{ state.label }}</ion-select-option>
+          }
+        </ion-select>
+      </ion-item>
+      @if (graffitiState()) {
+        <ion-button size="small" fill="clear" class="submit__clear-state" (click)="graffitiState.set(null)">
+          Quitar estado
+        </ion-button>
+      }
     }
 
     @if (photosError(); as message) {

@@ -67,7 +67,13 @@ describe('SubmitPage, opened again', () => {
         },
         { provide: GeolocationPort, useValue: { getCurrentPosition: locate } },
         { provide: MAP_TILES, useValue: { url: 'data:,', attribution: 'OpenStreetMap' } },
-        { provide: SubmissionRepository, useValue: { create: () => Promise.resolve('new-id') } },
+        {
+          provide: SubmissionRepository,
+          useValue: {
+            create: () => Promise.resolve('new-id'),
+            supportsAltaV1: () => Promise.resolve(false),
+          },
+        },
         { provide: CategoryRepository, useValue: { getList: () => Promise.resolve([CATEGORY]) } },
         { provide: AuthService, useValue: {} },
         {

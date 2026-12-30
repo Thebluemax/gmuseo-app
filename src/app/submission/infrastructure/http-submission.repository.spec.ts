@@ -96,6 +96,26 @@ describe('HttpSubmissionRepository', () => {
       .toBeRejectedWithError(NetworkError, /conexión/);
   });
 
+  describe('supportsAltaV1', () => {
+    async function answer(body: object | null, status = 200): Promise<boolean> {
+      const pending = repo.supportsAltaV1();
+      http.expectOne(`${BASE_URL}/v1/version`).flush(body, { status, statusText: String(status) });
+      return pending;
+    }
+
+    it('is true when the server announces alta-v1', async () => {
+      expect(await answer({ data: { app: '1', api: 'v1', features: ['alta-v1'] } })).toBeTrue();
+    });
+
+    it('is false when the answer has no features, as the previous API', async () => {
+      expect(await answer({ data: { app: '1', api: 'v1' } })).toBeFalse();
+    });
+
+    it('is false when the server cannot be asked', async () => {
+      expect(await answer(null, 500)).toBeFalse();
+    });
+  });
+
   it('reads the artist list from the paginated envelope', async () => {
     const pending = repo.listArtists();
 

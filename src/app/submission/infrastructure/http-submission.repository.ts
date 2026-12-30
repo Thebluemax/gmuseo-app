@@ -86,6 +86,17 @@ export class HttpSubmissionRepository extends SubmissionRepository {
     return id;
   }
 
+  async supportsAltaV1(): Promise<boolean> {
+    try {
+      const res = await firstValueFrom(
+        this.http.get<{ data?: { features?: string[] } }>(`${this.baseUrl}/v1/version`)
+      );
+      return res.data?.features?.includes('alta-v1') ?? false;
+    } catch {
+      return false;
+    }
+  }
+
   /** First page of the catalogue, for the optional picker in the advanced form. */
   listArtists(): Promise<Artist[]> {
     return firstValueFrom(

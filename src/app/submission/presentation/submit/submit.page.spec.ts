@@ -79,6 +79,12 @@ class FakeSubmissionRepository extends SubmissionRepository {
     return Promise.resolve('a20c46cf-836b-42d8-9a96-67189aa8490f');
   }
 
+  altaV1 = true;
+
+  supportsAltaV1(): Promise<boolean> {
+    return Promise.resolve(this.altaV1);
+  }
+
   listArtists(): Promise<Artist[]> {
     return Promise.resolve([]);
   }
@@ -545,6 +551,54 @@ describe('SubmitPage', () => {
       await goTo(3);
       expect((el.querySelector('ion-select[label="Categoría"]') as HTMLIonSelectElement).value).toBe(CATEGORIES[1].id);
       expect(page.mapView()).toEqual({ ...HERE, zoom: 17 });
+    });
+  });
+
+  describe('against the previous API', () => {
+    async function filled(): Promise<void> {
+      // There are no routes here: leaving after a publish is not under test.
+      spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await goTo(3);
+    }
+
+    it('does not offer the state, and publishes without it or an artist', async () => {
+      submissions.altaV1 = false;
+      await filled();
+
+      expect(el.querySelector('.submit__state')).toBeNull();
+      expect(page.canSubmit()).toBeTrue();
+      await page.submit();
+
+      expect(submissions.sent[0].graffiti.state).toBeUndefined();
+      expect(submissions.sent[0].graffiti.artistId).toBeUndefined();
+    });
+
+    it('drops a chosen state when the server stopped announcing alta-v1', async () => {
+      await filled();
+      page.graffitiState.set('covered');
+      submissions.altaV1 = false;
+
+      page.ionViewWillEnter();
+      await settle();
+      expect(el.querySelector('.submit__state')).toBeNull();
+      await page.submit();
+
+      expect(submissions.sent[0].graffiti.state).toBeUndefined();
+    });
+
+    it('offers it once the server announces alta-v1', async () => {
+      submissions.altaV1 = false;
+      await filled();
+      submissions.altaV1 = true;
+
+      page.ionViewWillEnter();
+      await settle();
+
+      expect(el.querySelector('.submit__state')).not.toBeNull();
     });
   });
 
