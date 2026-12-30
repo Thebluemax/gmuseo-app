@@ -1,5 +1,5 @@
 import { Component, inject } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonText, IonNote,
 } from '@ionic/angular/standalone';
@@ -9,7 +9,7 @@ import { AuthService } from '../../application/auth.service';
   selector: 'gm-profile',
   templateUrl: './profile.page.html',
   standalone: true,
-  imports: [IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonText, IonNote],
+  imports: [IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonText, IonNote, RouterLink],
   styles: [
     `
       .gm-logout-scope {

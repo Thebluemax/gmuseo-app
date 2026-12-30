@@ -11,6 +11,9 @@
       <p>{{ authService.user()?.email }}</p>
     </ion-text>
   }
+  <ion-button expand="block" fill="clear" class="gm-privacy-link" routerLink="/tabs/profile/privacy">
+    Aviso de privacidad
+  </ion-button>
   <ion-button expand="block" color="medium" (click)="logout()">
     Cerrar sesión
   </ion-button>

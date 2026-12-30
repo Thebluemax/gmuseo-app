@@ -111,6 +111,10 @@
       <ion-note color="danger" class="hint submit__photos-error" role="alert">{{ message }}</ion-note>
     }
 
+    <ion-button size="small" fill="clear" class="submit__privacy" routerLink="/tabs/submit/privacy">
+      Aviso de privacidad
+    </ion-button>
+
     @if (missing().length > 0) {
       <ion-note class="hint submit__missing">Falta: {{ missing().join(', ') }}.</ion-note>
     }

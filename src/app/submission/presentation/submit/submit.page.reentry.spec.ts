@@ -6,6 +6,7 @@ import { IonicRouteStrategy, provideIonicAngular, ToastController } from '@ionic
 
 import { SubmitPage } from './submit.page';
 import { MAP_TILES } from '../location-map/map-tiles';
+import { PrivacyPage } from '../../../privacy/presentation/privacy.page';
 import { AppComponent } from '../../../app.component';
 import { TabsPage } from '../../../shell/tabs.page';
 import { CameraPort } from '../../domain/ports/camera.port';
@@ -50,6 +51,7 @@ describe('SubmitPage, opened again', () => {
             children: [
               { path: 'catalog', component: CatalogStubPage },
               { path: 'submit', component: SubmitPage },
+              { path: 'submit/privacy', component: PrivacyPage },
             ],
           },
         ]),
@@ -146,6 +148,25 @@ describe('SubmitPage, opened again', () => {
       expect(URL.revokeObjectURL).not.toHaveBeenCalled();
     });
   }
+
+  it('opens the privacy notice from the last step and keeps what was chosen on the way back', async () => {
+    const page = await draft();
+    page.goTo(3);
+    await settle();
+
+    (host().querySelector('.submit__privacy') as HTMLElement).click();
+    await settle();
+    expect(router.url).toBe('/tabs/submit/privacy');
+    fixture.debugElement.query(By.css('gm-privacy ion-back-button')).nativeElement.click();
+    await settle();
+
+    expect(router.url).toBe('/tabs/submit');
+    expect(form()).toBe(page);
+    expect(page.step()).toBe(3);
+    expect(page.photos().length).toBe(1);
+    expect(page.categoryId()).toBe(CATEGORY.id);
+    expect(page.confirmed()?.coordinates).toEqual(FIRST);
+  });
 
   it('asks for the position again when coming back to the map without one', async () => {
     locate.and.callFake(() => Promise.reject(new LocationError('unavailable')));

@@ -1,6 +1,6 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   IonContent, IonItem, IonSelect, IonSelectOption,
   IonButton, IonIcon, IonText, IonSpinner, IonNote,
@@ -63,7 +63,7 @@ export interface ConfirmedLocation {
   imports: [
     IonContent, IonItem, IonSelect, IonSelectOption,
     IonButton, IonIcon, IonText, IonSpinner, IonNote,
-    FormsModule, LocationMapComponent,
+    FormsModule, RouterLink, LocationMapComponent,
   ],
 })
 export class SubmitPage implements OnInit {

@@ -40,6 +40,13 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./auth/presentation/profile/profile.page').then((m) => m.ProfilePage),
       },
+      // The notice sits in the stack of each page that links to it: a tab of its
+      // own would have nothing to go back to, and the draft would be left behind.
+      ...['submit/privacy', 'profile/privacy'].map((path) => ({
+        path,
+        loadComponent: () =>
+          import('./privacy/presentation/privacy.page').then((m) => m.PrivacyPage),
+      })),
       {
         path: '',
         redirectTo: '/tabs/catalog',
