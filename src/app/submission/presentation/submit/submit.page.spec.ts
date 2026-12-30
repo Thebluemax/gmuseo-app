@@ -763,6 +763,41 @@ describe('SubmitPage', () => {
     });
   });
 
+  describe('the location source that is sent', () => {
+    it('is `device` once the person asks for their position again and confirms', async () => {
+      // There are no routes here: leaving after a publish is not under test.
+      spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await goTo(2);
+      await moveMap(THERE);
+      await confirmLocation();
+
+      (el.querySelector('.submit__use-device') as HTMLElement).click();
+      await settle();
+      await confirmLocation();
+      await page.submit();
+
+      expect(submissions.sent[0].graffiti.locationSource).toBe('device');
+      expect(submissions.sent[0].graffiti.latitude).toBeCloseTo(HERE.latitude, 3);
+    });
+
+    it('is `manual` when the person moved the map', async () => {
+      spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await goTo(2);
+      await moveMap(THERE);
+      await confirmLocation();
+
+      await page.submit();
+
+      expect(submissions.sent[0].graffiti.locationSource).toBe('manual');
+    });
+  });
+
   describe('the progress of the upload', () => {
     async function publishing(): Promise<{ done: Promise<void>; fail: (e: Error) => void }> {
       await render();
