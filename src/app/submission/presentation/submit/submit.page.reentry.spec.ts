@@ -200,7 +200,7 @@ describe('SubmitPage, opened again', () => {
     expect(form().deviceLocation()).toEqual(SECOND);
     form().goTo(3);
     await settle();
-    expect((el.querySelector('ion-select') as HTMLIonSelectElement).value).toBe('');
+    expect((el.querySelector('ion-select[label="Categoría"]') as HTMLIonSelectElement).value).toBe('');
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test/photo-1');
   });
 });

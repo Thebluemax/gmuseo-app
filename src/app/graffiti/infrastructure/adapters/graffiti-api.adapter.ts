@@ -25,7 +25,7 @@ export interface GraffitiSightingDto {
   id: string;
   spotted_by: string;
   spotted_at: string;
-  state: string;
+  state: string | null;
   description: string | null;
   photos: SightingPhotoDto[];
 }

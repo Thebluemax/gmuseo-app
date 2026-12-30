@@ -11,7 +11,7 @@ import { cameraOutline, locationOutline, closeOutline, arrowBackOutline } from '
 import { CameraPort } from '../../domain/ports/camera.port';
 import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import {
-  CapturedPhoto, Coordinates, LocationError, LocationFailure, PayloadTooLargeError,
+  CapturedPhoto, Coordinates, GRAFFITI_STATES, GraffitiState, LocationError, LocationFailure, PayloadTooLargeError,
   PhotoReductionError,  UnauthorizedError,
   UPLOAD_LIMITS, ValidationError,
 } from '../../domain/models/submission.model';
@@ -77,11 +77,14 @@ export class SubmitPage implements OnInit {
 
   readonly limits = UPLOAD_LIMITS;
   readonly steps = STEPS;
+  readonly states = GRAFFITI_STATES;
 
   /** The step on screen, from 1. */
   readonly step = signal(1);
 
   readonly categoryId = signal('');
+  /** Optional: nothing is chosen on the person's behalf. */
+  readonly graffitiState = signal<GraffitiState | null>(null);
   readonly photos = signal<CapturedPhoto[]>([]);
   /** What the device last read, whether or not it is what was chosen. */
   readonly deviceLocation = signal<Coordinates | null>(null);
@@ -295,6 +298,7 @@ export class SubmitPage implements OnInit {
         category: this.categoryId(),
         coordinates,
         photos: this.photos(),
+        state: this.graffitiState() ?? undefined,
       });
       // Published: this same instance is what the next new graffiti opens on.
       this.reset();
@@ -324,6 +328,7 @@ export class SubmitPage implements OnInit {
     this.photos().forEach((p) => URL.revokeObjectURL(p.previewUrl));
     this.photos.set([]);
     this.categoryId.set('');
+    this.graffitiState.set(null);
     this.step.set(1);
     this.dropPendingLocation();
     this.deviceLocation.set(null);

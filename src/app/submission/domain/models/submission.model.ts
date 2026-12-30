@@ -97,7 +97,16 @@ export interface Artist {
   name: string;
 }
 
-export type GraffitiState = 'intact' | 'damaged' | 'painted_over' | 'removed';
+/** What the person observed, with the label they read. The order is the one offered. */
+export const GRAFFITI_STATES = [
+  { value: 'original', label: 'Original' },
+  { value: 'retouched', label: 'Retocado' },
+  { value: 'partially_covered', label: 'Parcialmente tapado' },
+  { value: 'covered', label: 'Tapado' },
+  { value: 'restored', label: 'Restaurado' },
+] as const;
+
+export type GraffitiState = (typeof GRAFFITI_STATES)[number]['value'];
 
 /**
  * Payload to record a new graffiti. The API creates the graffiti, its first

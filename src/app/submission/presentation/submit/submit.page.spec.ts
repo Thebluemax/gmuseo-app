@@ -192,15 +192,14 @@ describe('SubmitPage', () => {
     ) as HTMLElement;
   }
 
-  describe('the two fields', () => {
-    /** Artist, state, description, latitude and longitude are not this form's business. */
-    it('shows photos and category, and nothing the API treats as optional', async () => {
+  describe('the fields', () => {
+    /** Artist, description, latitude and longitude are not this form's business. */
+    it('shows the category, and no artist, description or coordinates', async () => {
       await render();
       await goTo(3);
 
       expect(el.querySelector('ion-select[label="Categoría"]')).not.toBeNull();
       expect(el.querySelector('ion-select[label="Artista"]')).toBeNull();
-      expect(el.querySelector('ion-select[label="Estado"]')).toBeNull();
       expect(el.querySelector('ion-textarea')).toBeNull();
       expect(el.querySelector('ion-toggle')).toBeNull();
       expect(el.querySelector('ion-input')).toBeNull();
@@ -513,8 +512,69 @@ describe('SubmitPage', () => {
       expect(el.querySelectorAll('.thumb__img').length).toBe(2);
 
       await goTo(3);
-      expect((el.querySelector('ion-select') as HTMLIonSelectElement).value).toBe(CATEGORIES[1].id);
+      expect((el.querySelector('ion-select[label="Categoría"]') as HTMLIonSelectElement).value).toBe(CATEGORIES[1].id);
       expect(page.mapView()).toEqual({ ...HERE, zoom: 17 });
+    });
+  });
+
+  describe('the observed state', () => {
+    function stateSelect(): HTMLIonSelectElement {
+      return el.querySelector('.submit__state') as HTMLIonSelectElement;
+    }
+
+    async function filled(): Promise<void> {
+      // There are no routes here: leaving after a publish is not under test.
+      spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await goTo(3);
+    }
+
+    /** What the select emits when the person picks an option. */
+    async function choose(value: string): Promise<void> {
+      stateSelect().value = value;
+      stateSelect().dispatchEvent(new CustomEvent('ionChange', { detail: { value } }));
+      await settle();
+    }
+
+    it('offers the five states, none preselected, and is not required', async () => {
+      await filled();
+
+      expect(
+        Array.from(stateSelect().querySelectorAll('ion-select-option'))
+          .map((o) => [(o as HTMLIonSelectOptionElement).value, o.textContent?.trim()])
+      ).toEqual([
+        ['original', 'Original'],
+        ['retouched', 'Retocado'],
+        ['partially_covered', 'Parcialmente tapado'],
+        ['covered', 'Tapado'],
+        ['restored', 'Restaurado'],
+      ]);
+      expect(page.graffitiState()).toBeNull();
+      expect(el.querySelector('.submit__clear-state')).toBeNull();
+      expect(page.canSubmit()).toBeTrue();
+    });
+
+    it('sends the chosen state', async () => {
+      await filled();
+      await choose('covered');
+
+      await page.submit();
+
+      expect(submissions.sent[0].graffiti.state).toBe('covered');
+    });
+
+    it('can be taken back, and then none is sent', async () => {
+      await filled();
+      await choose('covered');
+
+      (el.querySelector('.submit__clear-state') as HTMLElement).click();
+      await settle();
+      await page.submit();
+
+      expect(submissions.sent[0].graffiti.state).toBeUndefined();
     });
   });
 
@@ -650,7 +710,7 @@ describe('SubmitPage', () => {
       await render();
       await goTo(3);
 
-      expect(el.querySelector('ion-select')).toBeNull();
+      expect(el.querySelector('ion-select[label="Categoría"]')).toBeNull();
       expect(text('.submit__catalogue-error ion-note')).toBe('No se pudo cargar las categorías.');
       expect(el.querySelector('.submit__catalogue-error ion-button')?.textContent?.trim()).toBe('Reintentar');
     });
@@ -666,7 +726,7 @@ describe('SubmitPage', () => {
 
       expect(categories.calls).toBe(2);
       expect(el.querySelector('.submit__catalogue-error')).toBeNull();
-      expect(el.querySelectorAll('ion-select-option').length).toBe(CATEGORIES.length);
+      expect(el.querySelectorAll('ion-select[label="Categoría"] ion-select-option').length).toBe(CATEGORIES.length);
     });
   });
 });
