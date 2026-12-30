@@ -3,6 +3,15 @@ export interface Coordinates {
   longitude: number;
 }
 
+/** `device` as long as the person has not moved away from what was read. */
+export type LocationSource = 'device' | 'manual';
+
+/** The place the person confirmed, and where it came from. */
+export interface ConfirmedLocation {
+  coordinates: Coordinates;
+  source: LocationSource;
+}
+
 /** Thrown when the API rejects a write with 401 — the session is dead. */
 export class UnauthorizedError extends Error {
   constructor(message = 'Sesión expirada.') {

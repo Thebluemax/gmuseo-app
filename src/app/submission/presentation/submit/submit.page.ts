@@ -11,7 +11,8 @@ import { cameraOutline, locationOutline, closeOutline, arrowBackOutline } from '
 import { CameraPort } from '../../domain/ports/camera.port';
 import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import {
-  CapturedPhoto, Coordinates, GRAFFITI_STATES, GraffitiState, LocationError, LocationFailure, PayloadTooLargeError,
+  CapturedPhoto, ConfirmedLocation, Coordinates, GRAFFITI_STATES, GraffitiState, LocationError, LocationFailure, LocationSource,
+  PayloadTooLargeError,
   PhotoReductionError,  UnauthorizedError,
   UPLOAD_LIMITS, ValidationError,
 } from '../../domain/models/submission.model';
@@ -40,14 +41,6 @@ const LOCATION_MESSAGES: Record<LocationFailure, string> = {
 const DEFAULT_VIEW: MapView = { latitude: 20, longitude: 0, zoom: 2 };
 /** Close enough to tell one wall from the next. */
 const STREET_ZOOM = 17;
-
-/** `device` as long as the person has not moved away from what was read. */
-export type LocationSource = 'device' | 'manual';
-
-export interface ConfirmedLocation {
-  coordinates: Coordinates;
-  source: LocationSource;
-}
 
 /**
  * The form in three steps: photos, location and publication data. Everything
