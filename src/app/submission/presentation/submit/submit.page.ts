@@ -7,7 +7,7 @@ import {
   ToastController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { cameraOutline, locationOutline, closeOutline, arrowBackOutline } from 'ionicons/icons';
+import { cameraOutline, imagesOutline, locationOutline, closeOutline, arrowBackOutline } from 'ionicons/icons';
 import { CameraPort } from '../../domain/ports/camera.port';
 import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import {
@@ -163,7 +163,7 @@ export class SubmitPage implements OnInit {
   );
 
   constructor() {
-    addIcons({ cameraOutline, locationOutline, closeOutline, arrowBackOutline });
+    addIcons({ cameraOutline, imagesOutline, locationOutline, closeOutline, arrowBackOutline });
   }
 
   ngOnInit(): void {
@@ -220,16 +220,25 @@ export class SubmitPage implements OnInit {
     if (this.step() === 2) this.locateIfUnknown();
   }
 
-  async capture(): Promise<void> {
+  capture(): Promise<void> {
+    return this.addFrom(() => this.camera.capturePhotos());
+  }
+
+  pickFromGallery(): Promise<void> {
+    return this.addFrom(() => this.camera.pickFromGallery());
+  }
+
+  /** Camera and gallery feed the same selection, under the same limits. */
+  private async addFrom(source: () => Promise<CapturedPhoto[]>): Promise<void> {
     this.photosError.set(null);
     this.error.set(null);
     let captured: CapturedPhoto[];
     let reductionFailure: string | null = null;
     try {
-      captured = await this.camera.capturePhotos();
+      captured = await source();
     } catch (err) {
       if (!(err instanceof PhotoReductionError)) {
-        this.error.set(err instanceof Error ? err.message : 'No se pudo capturar la foto.');
+        this.error.set(err instanceof Error ? err.message : 'No se pudo añadir la foto.');
         return;
       }
       captured = err.reduced;

@@ -7,4 +7,6 @@ import { CapturedPhoto } from '../models/submission.model';
 export abstract class CameraPort {
   /** Returns one or more photos (web allows multi-select; native yields one). */
   abstract capturePhotos(): Promise<CapturedPhoto[]>;
+  /** Images already on the device; `[]` when the person chooses none. */
+  abstract pickFromGallery(): Promise<CapturedPhoto[]>;
 }

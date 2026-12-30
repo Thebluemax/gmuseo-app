@@ -21,6 +21,9 @@
         @for (p of photos(); track p.previewUrl; let i = $index) {
           <div class="thumb">
             <img class="thumb__img" [src]="p.previewUrl" alt="Foto del graffiti" />
+            @if (i === 0) {
+              <span class="thumb__cover">Portada</span>
+            }
             <button type="button" class="thumb__remove" (click)="removePhoto(i)" aria-label="Quitar foto">
               <ion-icon name="close-outline"></ion-icon>
             </button>
@@ -28,9 +31,13 @@
         }
       </div>
     }
-    <ion-button expand="block" fill="outline" (click)="capture()" [disabled]="photos().length >= limits.maxFiles">
+    <ion-button expand="block" fill="outline" class="submit__camera" (click)="capture()" [disabled]="photos().length >= limits.maxFiles">
       <ion-icon slot="start" name="camera-outline"></ion-icon>
       {{ photos().length > 0 ? 'Agregar más fotos' : 'Tomar fotos' }}
+    </ion-button>
+    <ion-button expand="block" fill="outline" class="submit__gallery" (click)="pickFromGallery()" [disabled]="photos().length >= limits.maxFiles">
+      <ion-icon slot="start" name="images-outline"></ion-icon>
+      Elegir de la galería
     </ion-button>
     <ion-note class="hint">{{ photos().length }} de {{ limits.maxFiles }} fotos</ion-note>
     @if (photosError(); as message) {

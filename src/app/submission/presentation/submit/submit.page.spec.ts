@@ -47,6 +47,12 @@ class FakeCamera extends CameraPort {
   /** When set, the next capture fails with it. */
   failure: Error | null = null;
 
+  gallery: CapturedPhoto[][] = [];
+
+  pickFromGallery(): Promise<CapturedPhoto[]> {
+    return Promise.resolve(this.gallery.shift() ?? []);
+  }
+
   capturePhotos(): Promise<CapturedPhoto[]> {
     if (this.failure) return Promise.reject(this.failure);
     return Promise.resolve(this.queue.shift() ?? []);
@@ -1191,6 +1197,55 @@ describe('SubmitPage', () => {
       expect(submissions.sent[1].graffiti.state).toBeUndefined();
       expect(submissions.sent[1].graffiti.artistName).toBe('Nueva');
       expect(submissions.sent[1].files.length).toBe(2);
+    });
+  });
+
+  describe('the gallery', () => {
+    async function pick(...photos: CapturedPhoto[]): Promise<void> {
+      camera.gallery.push(photos);
+      (el.querySelector('.submit__gallery') as HTMLElement).click();
+      await settle();
+    }
+
+    function urls(): string[] {
+      return page.photos().map((p) => p.previewUrl);
+    }
+
+    it('adds the images to the ones taken, without passing six', async () => {
+      await render();
+      await takePhotos(photo(1), photo(2));
+
+      await pick(photo(3), photo(4), photo(5), photo(6), photo(7));
+
+      expect(urls().length).toBe(6);
+      expect(urls()[0]).toBe('blob:test/photo-1');
+      expect(text('.submit__photos-error')).toContain('Caben 6 fotos como máximo');
+      expect((el.querySelector('.submit__gallery') as HTMLIonButtonElement).disabled).toBeTrue();
+    });
+
+    it('keeps the selection, with no error, when nothing is chosen', async () => {
+      await render();
+      await takePhotos(photo(1));
+
+      await pick();
+
+      expect(urls()).toEqual(['blob:test/photo-1']);
+      expect(el.querySelector('.submit__photos-error')).toBeNull();
+      expect(page.error()).toBeNull();
+    });
+
+    it('marks the first image as the cover, and the next one when it is removed', async () => {
+      await render();
+      await pick(photo(1), photo(2));
+      const covers = () => Array.from(el.querySelectorAll('.thumb'))
+        .map((t) => !!t.querySelector('.thumb__cover'));
+      expect(covers()).toEqual([true, false]);
+
+      (el.querySelector('.thumb__remove') as HTMLElement).click();
+      await settle();
+
+      expect(urls()).toEqual(['blob:test/photo-2']);
+      expect(covers()).toEqual([true]);
     });
   });
 
