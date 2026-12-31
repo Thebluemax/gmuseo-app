@@ -1,3 +1,14 @@
+<ion-header class="ion-no-border">
+  <ion-toolbar>
+    <!-- iOS has no hardware back button: this is the way out without signing in. -->
+    <ion-buttons slot="start">
+      <ion-button class="login__back" fill="clear" routerLink="/tabs/catalog" routerDirection="back">
+        Volver
+      </ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
 <ion-content class="login">
   <div class="login__box">
     @if (error()) {
