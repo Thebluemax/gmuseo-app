@@ -1,40 +1,83 @@
-import { Component, inject, OnInit } from '@angular/core';
-import { IonButton, IonContent, IonSpinner } from '@ionic/angular/standalone';
+import {
+  Component, computed, effect, inject, OnInit, untracked, viewChild,
+} from '@angular/core';
+import {
+  IonButton, IonContent, IonInfiniteScroll, IonInfiniteScrollContent, IonRefresher,
+  IonRefresherContent, IonSpinner, InfiniteScrollCustomEvent, RefresherCustomEvent,
+} from '@ionic/angular/standalone';
 import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
-import { GraffitiReelsComponent } from '../components/graffiti-reels/graffiti-reels';
-import { environment } from 'src/environments/environment';
+import { CategoryService } from '../../../catalog/application/category.service';
+import { GraffitiFeedCardComponent } from '../components/graffiti-feed-card/graffiti-feed-card';
+import { preloadImage } from '../components/graffiti-feed-card/preload-image';
 
+/**
+ * Explorar: the feed as a list of artwork cards, one above the other. The
+ * vertical gesture moves between artworks; each card's horizontal gesture
+ * moves between its photos. Pages accumulate as the person scrolls, and a
+ * refresh (pulling down at the top, or the refresh button) starts the list
+ * over from the first artwork.
+ */
 @Component({
   selector: 'gm-graffiti',
   templateUrl: './graffiti.page.html',
   styleUrls: ['./graffiti.page.scss'],
   imports: [
-    IonButton, IonContent, IonSpinner,
-    GraffitiReelsComponent,
+    IonButton, IonContent, IonInfiniteScroll, IonInfiniteScrollContent, IonRefresher,
+    IonRefresherContent, IonSpinner,
+    GraffitiFeedCardComponent,
   ],
 })
 export class GraffitiPage implements OnInit {
   readonly feed = inject(GraffitiFeedService);
+  private categoryService = inject(CategoryService);
 
-  readonly appName = environment.appName;
+  private content = viewChild(IonContent);
+
+  /** Category id → name, from the catalogue. A card whose category is not here shows none. */
+  private categoryNames = computed(
+    () => new Map(this.categoryService.categories().map((c) => [c.id, c.name])),
+  );
+
+  constructor() {
+    // A replaced list (a refresh) starts at its first artwork, not where the person was.
+    effect(() => {
+      if (this.feed.revision() === 0) return;
+      untracked(() => void this.content()?.scrollToTop());
+    });
+  }
 
   ngOnInit(): void {
     void this.feed.loadFirst();
+    void this.categoryService.loadList();
   }
 
-  onReachedEnd(): void {
-    void this.feed.loadNext();
+  categoryName(id: string): string | null {
+    return this.categoryNames().get(id) ?? null;
   }
 
-  onMovedToArtwork(): void {
-    this.feed.dismissRefreshError();
+  /** The card at `index` is on screen: the first photo of the next artwork is fetched now. */
+  onCardVisible(index: number): void {
+    const next = this.feed.items()[index + 1]?.photos[0];
+    if (next) preloadImage(next.files.md);
   }
 
-  onRetry(): void {
-    void this.feed.retry();
+  /** Pulled down with the list at the top: the first page again, with the same filters and order. */
+  async onPull(event: RefresherCustomEvent): Promise<void> {
+    await this.feed.refresh();
+    event.target.complete();
+  }
+
+  /** Reached the end of what is loaded: the next page, with no action from the person. */
+  async onInfinite(event: InfiniteScrollCustomEvent): Promise<void> {
+    await this.feed.loadNext();
+    event.target.complete();
   }
 
   onRefresh(): void {
     void this.feed.refresh();
+  }
+
+  onRetry(): void {
+    void this.feed.retry();
   }
 }

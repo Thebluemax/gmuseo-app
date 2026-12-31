@@ -1,0 +1,190 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { provideIonicAngular } from '@ionic/angular/standalone';
+
+import { GraffitiPage } from './graffiti.page';
+import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
+import { LoadGraffitiListUseCase } from '../../application/usecases/load-graffiti-list.usecase';
+import { CategoryService } from '../../../catalog/application/category.service';
+import { GeolocationPort } from '../../../shared/domain/ports/geolocation.port';
+import { Graffiti } from '../../domain/models/graffiti.model';
+
+const artwork = (id: string): Graffiti => ({
+  id, category: 'c', artist: null, latitude: 40.4168, longitude: -3.7038, createdAt: null,
+  author: null, distance: null, vote: 0, active: true, cover: '', photos: [], photosCount: 0,
+});
+
+const listing = (data: Graffiti[], last = 1) => ({ data, meta: { last_page: last } });
+
+/** Fake device: always the same fix, so the first page asks with a position. */
+const DEVICE = { getCurrentPosition: () => Promise.resolve({ latitude: 40.4168, longitude: -3.7038 }) };
+
+/** The page on the real feed service, with the network replaced by `execute`. */
+describe('GraffitiPage', () => {
+  let execute: jasmine.Spy;
+  let fixture: ComponentFixture<GraffitiPage>;
+  let el: HTMLElement;
+
+  async function settle() {
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+  }
+
+  function button(label: string): HTMLIonButtonElement | undefined {
+    return Array.from(el.querySelectorAll<HTMLIonButtonElement>('ion-button'))
+      .find((b) => b.textContent?.trim() === label);
+  }
+
+  /** The first page answers with `data`; later pages can be set by the test. */
+  async function render(data: Graffiti[] = [], last = 1) {
+    execute = jasmine.createSpy('execute').and.resolveTo(listing(data, last));
+    TestBed.configureTestingModule({
+      imports: [GraffitiPage],
+      providers: [
+        provideIonicAngular(),
+        { provide: LoadGraffitiListUseCase, useValue: { execute } },
+        { provide: GeolocationPort, useValue: DEVICE },
+        { provide: CategoryService, useValue: { categories: signal([]), loadList: () => Promise.resolve() } },
+      ],
+    });
+    fixture = TestBed.createComponent(GraffitiPage);
+    el = fixture.nativeElement;
+    await settle();
+  }
+
+  describe('empty feed', () => {
+    beforeEach(async () => {
+      await render();
+      execute.calls.reset();
+    });
+
+    it('asks for the first page on "Actualizar" and shows what arrives', async () => {
+      execute.and.resolveTo(listing([artwork('g1')]));
+
+      button('Actualizar')!.click();
+      await settle();
+
+      expect(execute).toHaveBeenCalledOnceWith(jasmine.objectContaining({ page: 1 }));
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(1);
+      expect(el.querySelector('.feed-empty')).toBeNull();
+    });
+
+    it('shows progress and takes no second request while refreshing', async () => {
+      execute.and.returnValue(new Promise(() => {}));
+
+      button('Actualizar')!.click();
+      await fixture.whenStable();
+
+      expect(el.querySelector('.feed-empty ion-spinner')).not.toBeNull();
+      expect((button('Actualizar') as HTMLIonButtonElement).disabled).toBeTrue();
+    });
+
+    it('explains a failed refresh and offers a retry', async () => {
+      execute.and.rejectWith(new Error('network'));
+
+      button('Actualizar')!.click();
+      await settle();
+
+      expect(el.querySelector('.feed-empty')!.textContent).toContain('No se pudo actualizar el feed.');
+      execute.and.resolveTo(listing([artwork('g1')]));
+      button('Reintentar')!.click();
+      await settle();
+
+      expect(execute).toHaveBeenCalledTimes(2);
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(1);
+    });
+  });
+
+  describe('with artworks', () => {
+    beforeEach(async () => {
+      await render([artwork('g1'), artwork('g2')], 3);
+      execute.calls.reset();
+    });
+
+    it('shows one card per artwork', () => {
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(2);
+    });
+
+    it('asks for the next page when the end of the list is reached, and completes the event', async () => {
+      execute.and.resolveTo(listing([artwork('g3')], 3));
+      const complete = jasmine.createSpy('complete');
+
+      await fixture.componentInstance.onInfinite({ target: { complete } } as never);
+
+      expect(execute).toHaveBeenCalledOnceWith(jasmine.objectContaining({ page: 2 }));
+      expect(complete).toHaveBeenCalled();
+      await settle();
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(3);
+    });
+
+    it('starts at the first artwork when the list is replaced', async () => {
+      const content = el.querySelector('ion-content') as HTMLIonContentElement;
+      const scroll = spyOn(content, 'scrollToTop').and.resolveTo();
+      execute.and.resolveTo(listing([artwork('n1')]));
+
+      fixture.componentInstance.onRefresh();
+      await settle();
+
+      expect(scroll).toHaveBeenCalled();
+    });
+
+    it('refreshes when pulled down at the top, and completes the gesture when done', async () => {
+      execute.and.resolveTo(listing([artwork('n1')]));
+      const complete = jasmine.createSpy('complete');
+
+      await fixture.componentInstance.onPull({ target: { complete } } as never);
+
+      expect(execute).toHaveBeenCalledOnceWith(jasmine.objectContaining({ page: 1 }));
+      expect(complete).toHaveBeenCalled();
+    });
+
+    it('shows progress over the list while refreshing, without removing the artworks', async () => {
+      execute.and.returnValue(new Promise(() => {}));
+
+      fixture.componentInstance.onRefresh();
+      await fixture.whenStable();
+
+      expect(el.querySelector('.feed-refreshing')).not.toBeNull();
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(2);
+    });
+
+    it('explains a failed refresh, keeps the artworks, and offers a retry', async () => {
+      execute.and.rejectWith(new Error('network'));
+
+      fixture.componentInstance.onRefresh();
+      await settle();
+
+      const notice = el.querySelector('.feed-notice') as HTMLElement;
+      expect(notice.textContent).toContain('No se pudo actualizar el feed.');
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(2);
+
+      execute.and.resolveTo(listing([artwork('n1')]));
+      (notice.querySelector('ion-button') as HTMLElement).click();
+      await settle();
+
+      expect(el.querySelector('.feed-notice')).toBeNull();
+    });
+
+    it('shows a failed next page with its own retry, apart from a failed refresh', async () => {
+      execute.and.rejectWith(new Error('network'));
+      await fixture.componentInstance.onInfinite({ target: { complete: () => {} } } as never);
+      await settle();
+
+      const notice = el.querySelector('.feed-notice') as HTMLElement;
+      expect(notice.textContent).toContain('No se pudieron cargar las obras.');
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(2);
+    });
+  });
+
+  describe('the screen has no access, profile or add button', () => {
+    beforeEach(async () => {
+      await render([artwork('g1')]);
+    });
+
+    it('has no floating button, profile button or login button', () => {
+      expect(el.querySelector('ion-fab')).toBeNull();
+      expect(el.querySelector('[aria-label="Perfil"]')).toBeNull();
+      expect(el.querySelector('[aria-label="Agregar graffiti"]')).toBeNull();
+    });
+  });
+});
