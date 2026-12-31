@@ -44,6 +44,22 @@ describe('PrivacyPage', () => {
     expect(await backTo('/auth/login')).toBe('/auth/login');
     expect(await backTo(null)).toBe('/tabs/catalog');
     expect(await backTo('https://otro.ejemplo')).toBe('/tabs/catalog');
+    });
+
+  it('shows the position notice of the nearby list, word for word', async () => {
+    await TestBed.configureTestingModule({
+      imports: [PrivacyPage],
+      providers: [provideZonelessChangeDetection(), provideRouter([]), provideIonicAngular()],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(PrivacyPage);
+    await fixture.whenStable();
+
+    const notice = (fixture.nativeElement as HTMLElement).querySelector('.gm-privacy-location');
+    expect(notice?.textContent?.trim()).toBe(
+      'Para mostrar graffitis cercanos, la app envía a GMuseo tu posición con cuatro decimales ' +
+      '(unos 11 metros de precisión). Esa posición queda en los registros del servidor. ' +
+      'No la usamos para identificarte ni la compartimos con terceros.',
+    );
   });
 
   it('has a route in the stack of each page that links to it', () => {
