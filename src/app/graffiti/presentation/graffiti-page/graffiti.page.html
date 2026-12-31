@@ -6,7 +6,7 @@
   <!-- Stays on top while the list scrolls, and in every state (loading, empty, failed).
        Access, profile and add live in the tabs, not here. -->
   <header class="feed-header" slot="fixed">
-    <span class="feed-header__brand">GMuseo</span>
+    <span class="feed-header__brand">{{ appName }}</span>
     <div class="feed-header__actions">
       <ion-button fill="clear" size="small" class="feed-header__filters" (click)="onFilters()">Filtros</ion-button>
       <ion-button fill="clear" size="small" class="feed-header__refresh" aria-label="Actualizar" [disabled]="feed.refreshing()" (click)="onRefresh()">

@@ -10,6 +10,7 @@ import { refreshOutline } from 'ionicons/icons';
 import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
 import { CategoryService } from '../../../catalog/application/category.service';
 import { GraffitiFeedCardComponent } from '../components/graffiti-feed-card/graffiti-feed-card';
+import { environment } from 'src/environments/environment';
 import { preloadImage } from '../components/graffiti-feed-card/preload-image';
 
 /**
@@ -31,6 +32,8 @@ import { preloadImage } from '../components/graffiti-feed-card/preload-image';
 })
 export class GraffitiPage implements OnInit {
   readonly feed = inject(GraffitiFeedService);
+  /** The one visible name, from the environment (decision 9 of diseno-app-v1). */
+  readonly appName = environment.appName;
   private categoryService = inject(CategoryService);
 
   private content = viewChild(IonContent);

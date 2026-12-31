@@ -35,7 +35,7 @@ describe('GraffitiPage name', () => {
     });
     const fixture = TestBed.createComponent(GraffitiPage);
     await fixture.whenStable();
-    const brand = (fixture.nativeElement as HTMLElement).querySelector('.reels-top__brand');
+    const brand = (fixture.nativeElement as HTMLElement).querySelector('.feed-header__brand');
 
     expect(environment.appName).toBe('GMuseo');
     expect(brand?.textContent?.trim()).toBe('GMuseo');
