@@ -42,7 +42,7 @@ Application is routed in `src/app/app.routes.ts`. All routes lazy-load a standal
 
 ```
 /tabs (TabsPage shell)
-  /tabs/catalog          → GraffitiPage (reels feed)
+  /tabs/catalog          → GraffitiPage (feed: list of artwork cards)
   /tabs/categories       → CategoriesPage (category list)
   /tabs/category         → CategoryPage (grid)
   /tabs/category/:category → CategoryMainComponent (detail)
