@@ -433,16 +433,24 @@ describe('GraffitiFeedService', () => {
       expect(feed.revision()).toBe(before + 1);
     });
 
-    it('does not ask the list to start over when the filters could not be loaded', async () => {
-      loadList.answers = [page(first, 1, 1)];
+    it('clears the previous results when the first page of the filters fails, and retries from the start', async () => {
+      loadList.answers = [page(first, 1, 2), page(second, 2, 2)];
       await feed.loadFirst();
+      await feed.loadNext();
       const before = feed.revision();
-      loadList.answers = [];
+      loadList.answers = [null, page([graffiti('n1')], 1, 1)];
 
       await feed.applyFilters({ ...defaultFeedFilters(), radius: 250 });
 
       expect(feed.error()).toBe('No se pudieron cargar las obras.');
+      expect(feed.items()).toEqual([]);
       expect(feed.revision()).toBe(before);
+
+      await feed.retry();
+
+      expect(loadList.calls.at(-1)).toEqual(jasmine.objectContaining({ page: 1, radius: 250 }));
+      expect(feed.error()).toBeNull();
+      expect(feed.items().map((g) => g.id)).toEqual(['n1']);
     });
 
     it('drops a refresh answered after the filters were applied, and clears its own wait', async () => {

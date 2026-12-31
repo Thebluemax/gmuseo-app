@@ -349,6 +349,25 @@ describe('GraffitiPage', () => {
       expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(2);
     });
 
+    it('when the first page of the filters fails, shows only the error and "Reintentar", with no artwork from before', async () => {
+      await render([artwork('g1'), artwork('g2')], 2);
+      execute.and.rejectWith(new Error('network'));
+      sheetAnswer = { data: { ...defaultFeedFilters(), radius: 250 }, role: 'apply' };
+
+      (el.querySelector('.feed-header__filters') as HTMLElement).click();
+      await settle();
+
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(0);
+      expect(el.querySelector('.feed-empty')!.textContent).toContain('No se pudieron cargar las obras.');
+      expect(el.querySelector('.feed-refreshing')).toBeNull();
+
+      execute.and.resolveTo(listing([artwork('n1')]));
+      button('Reintentar')!.click();
+      await settle();
+
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(1);
+    });
+
     it('reloads the list from the first page with the choices of "Aplicar"', async () => {
       await render([artwork('g1')]);
       execute.calls.reset();

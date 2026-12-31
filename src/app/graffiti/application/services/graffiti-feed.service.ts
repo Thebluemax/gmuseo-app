@@ -198,7 +198,15 @@ export class GraffitiFeedService {
       this.page = page;
       this.lastPage = res.meta.last_page;
     } catch {
-      if (generation === this.generation) this.error.set('No se pudieron cargar las obras.');
+      if (generation === this.generation) {
+        this.error.set('No se pudieron cargar las obras.');
+        // A first page that fails leaves nothing from the list before: only the error and a retry from the start.
+        if (page === 1) {
+          this.items.set([]);
+          this.page = 0;
+          this.lastPage = null;
+        }
+      }
     } finally {
       if (generation === this.generation) {
         this.loading.set(false);
