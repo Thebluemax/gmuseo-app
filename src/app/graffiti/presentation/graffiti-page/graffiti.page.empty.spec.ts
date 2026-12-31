@@ -6,6 +6,7 @@ import { provideIonicAngular } from '@ionic/angular/standalone';
 import { GraffitiPage } from './graffiti.page';
 import { LoadGraffitiListUseCase } from '../../application/usecases/load-graffiti-list.usecase';
 import { AuthService } from '../../../auth/application/auth.service';
+import { GeolocationPort } from '../../../shared/domain/ports/geolocation.port';
 import { Graffiti } from '../../domain/models/graffiti.model';
 
 describe('GraffitiPage empty feed', () => {
@@ -38,6 +39,8 @@ describe('GraffitiPage empty feed', () => {
         provideIonicAngular(),
         { provide: LoadGraffitiListUseCase, useValue: { execute } },
         { provide: AuthService, useValue: { isAuthenticated: signal(false) } },
+        // The list reads the position before it asks for the first page.
+        { provide: GeolocationPort, useValue: { getCurrentPosition: () => Promise.resolve({ latitude: 40.4168, longitude: -3.7038 }) } },
       ],
     });
     fixture = TestBed.createComponent(GraffitiPage);

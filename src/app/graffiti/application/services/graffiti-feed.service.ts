@@ -1,6 +1,10 @@
-import { inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, signal } from '@angular/core';
 import { Graffiti } from '../../domain/models/graffiti.model';
+import { GraffitiFilters } from '../../domain/models/graffiti-filters.model';
+import { defaultFeedFilters, FeedFilters } from '../../domain/models/feed-filters.model';
 import { LoadGraffitiListUseCase } from '../usecases/load-graffiti-list.usecase';
+import { GeolocationPort } from '../../../shared/domain/ports/geolocation.port';
+import { Coordinates, LocationError, LocationFailure } from '../../../shared/domain/geolocation.model';
 
 /**
  * The feed's pages, accumulated. The listing is paginated and the feed is a
@@ -8,6 +12,12 @@ import { LoadGraffitiListUseCase } from '../usecases/load-graffiti-list.usecase'
  * loaded artwork asks for the next page, and a failed page keeps every artwork
  * already on screen and offers a retry from the same place. A manual refresh is the one
  * exception to appending: its first page replaces the list, once it arrives.
+ *
+ * The position is read when a list starts (opening it, applying filters,
+ * refreshing) and then reused by every page of that list, so the pages never
+ * come from two different points. Without a position the list is still shown,
+ * unrestricted by distance and newest first; the choices the person made stay
+ * in `filters` and apply again once a position comes back.
  */
 @Injectable({ providedIn: 'root' })
 export class GraffitiFeedService {
@@ -15,6 +25,7 @@ export class GraffitiFeedService {
   static readonly REFRESH_TIMEOUT_MS = 10_000;
 
   private loadList = inject(LoadGraffitiListUseCase);
+  private geolocation = inject(GeolocationPort);
 
   readonly items = signal<Graffiti[]>([]);
   readonly loading = signal(false);
@@ -25,18 +36,47 @@ export class GraffitiFeedService {
   /** Goes up each time a refresh replaces the list: whoever holds a position in it starts over. */
   readonly revision = signal(0);
 
+  /** The choices made in the filters sheet, as chosen. */
+  readonly filters = signal<FeedFilters>(defaultFeedFilters());
+  /** The reference position the current list is read from; `null` while there is none. */
+  readonly position = signal<Coordinates | null>(null);
+  /** Why there is no position, when there is none. `null` while it is known. */
+  readonly locationFailure = signal<LocationFailure | null>(null);
+
+  /**
+   * What the list actually applies. Without a position: no distance, and the
+   * newest first whatever order was chosen.
+   */
+  readonly applied = computed<FeedFilters>(() => {
+    const chosen = this.filters();
+    if (this.position() !== null) return chosen;
+    return { ...chosen, radius: null, sort: 'latest' };
+  });
+
   private page = 0;
   private lastPage: number | null = null;
-  /** Changes when a refresh starts, so a page requested before it is dropped. */
+  /** Changes when a list starts over, so a page requested before it is dropped. */
   private generation = 0;
   /** A next page was skipped or dropped by a refresh; owed if that refresh fails. */
   private nextPending = false;
 
-  /** First page, from scratch. */
+  /** First page, from scratch. Reads the position first. */
   async loadFirst(): Promise<void> {
+    this.generation++;
     this.page = 0;
     this.lastPage = null;
-    await this.loadPage(1);
+    await this.loadPage(1, true);
+  }
+
+  /** Applies the chosen filters: the list starts again from the first page. */
+  async applyFilters(filters: FeedFilters): Promise<void> {
+    this.filters.set(filters);
+    await this.loadFirst();
+  }
+
+  /** After a position was refused or missing: reads it again and starts the list over with it. */
+  async retryLocation(): Promise<void> {
+    await this.loadFirst();
   }
 
   /**
@@ -51,7 +91,7 @@ export class GraffitiFeedService {
     }
     if (this.loading()) return;
     if (this.lastPage !== null && this.page >= this.lastPage) return;
-    await this.loadPage(this.page + 1);
+    await this.loadPage(this.page + 1, false);
   }
 
   /** After a failure: whatever page was being asked for, from the same spot. */
@@ -61,8 +101,9 @@ export class GraffitiFeedService {
   }
 
   /**
-   * The listing from the start. What is loaded stays until the response
-   * arrives, and stays for good if it fails or takes too long.
+   * The listing from the start, with the position read again. What is loaded
+   * stays until the response arrives, and stays for good if it fails or takes
+   * too long.
    */
   async refresh(): Promise<void> {
     if (this.refreshing()) return;
@@ -72,7 +113,7 @@ export class GraffitiFeedService {
     this.refreshing.set(true);
     this.refreshError.set(null);
     try {
-      const res = await withTimeout(this.requestPage(1), GraffitiFeedService.REFRESH_TIMEOUT_MS);
+      const res = await withTimeout(this.locateAndRequestFirstPage(), GraffitiFeedService.REFRESH_TIMEOUT_MS);
       this.items.set(res.data);
       this.page = 1;
       this.lastPage = res.meta.last_page;
@@ -92,15 +133,52 @@ export class GraffitiFeedService {
     this.refreshError.set(null);
   }
 
-  private requestPage(page: number) {
-    return this.loadList.execute({ sort: 'latest', page, perPage: GraffitiFeedService.PAGE_SIZE });
+  private async locateAndRequestFirstPage() {
+    await this.locate();
+    return this.requestPage(1);
   }
 
-  private async loadPage(page: number): Promise<void> {
+  /**
+   * Reads the position and keeps it for the pages of this list. It asks for the
+   * permission when the app does not have it yet. It never throws: a refusal or
+   * a missing fix becomes `locationFailure`, and the list goes on without it.
+   */
+  private async locate(): Promise<void> {
+    try {
+      const { latitude, longitude } = await this.geolocation.getCurrentPosition();
+      this.position.set({ latitude: roundCoordinate(latitude), longitude: roundCoordinate(longitude) });
+      this.locationFailure.set(null);
+    } catch (err) {
+      this.position.set(null);
+      this.locationFailure.set(err instanceof LocationError ? err.reason : 'unavailable');
+    }
+  }
+
+  private requestPage(page: number) {
+    return this.loadList.execute({ ...this.query(), page, perPage: GraffitiFeedService.PAGE_SIZE });
+  }
+
+  /** The filters the API gets, from what the list applies and the position it was read from. */
+  private query(): GraffitiFilters {
+    const applied = this.applied();
+    const position = this.position();
+    const query: GraffitiFilters = { sort: applied.sort };
+    if (applied.category.length) query.category = applied.category;
+    if (applied.artist.length) query.artist = applied.artist;
+    if (position) {
+      query.latitude = position.latitude;
+      query.longitude = position.longitude;
+    }
+    if (applied.radius != null) query.radius = applied.radius;
+    return query;
+  }
+
+  private async loadPage(page: number, locate: boolean): Promise<void> {
     const generation = this.generation;
     this.loading.set(true);
     this.error.set(null);
     try {
+      if (locate) await this.locate();
       const res = await this.requestPage(page);
       if (generation !== this.generation) return;
       this.items.update((prev) => (page === 1 ? res.data : [...prev, ...res.data]));
@@ -112,6 +190,14 @@ export class GraffitiFeedService {
       if (generation === this.generation) this.loading.set(false);
     }
   }
+}
+
+/**
+ * Four decimals is about 11 metres: enough for "what is near me", and it keeps
+ * the exact spot out of the query string.
+ */
+function roundCoordinate(value: number): number {
+  return Math.round(value * 10_000) / 10_000;
 }
 
 /** Rejects if `request` has not settled in `ms`; whatever it answers later is ignored. */
