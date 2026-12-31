@@ -7,7 +7,7 @@ import { GraffitiFilters } from '../../domain/models/graffiti-filters.model';
 import { PaginatedResponse } from '../../../shared/domain/pagination.model';
 import { GeolocationPort } from '../../../shared/domain/ports/geolocation.port';
 import { Coordinates, LocationError } from '../../../shared/domain/geolocation.model';
-import { defaultFeedFilters, FeedFilters } from '../../domain/models/feed-filters.model';
+import { defaultFeedFilters, FeedFilters, resetOffered } from '../../domain/models/feed-filters.model';
 
 const CATEGORY_A = 'a20c46cf-596c-4481-a214-ec3f025b83a8';
 const CATEGORY_B = 'a20c46cf-57f4-4c1d-b358-df1c0c34e986';
@@ -428,6 +428,17 @@ describe('GraffitiFeedService', () => {
       loadList.answers = [null];
 
       await feed.applyFilters({ ...defaultFeedFilters(), radius: null });
+
+      expect(feed.error()).toBe('No se pudieron cargar las obras.');
+      expect(feed.items().map((g) => g.id)).toEqual(['g1', 'g2']);
+    });
+
+    it('keeps the artworks when "Limpiar" fails on the first page', async () => {
+      loadList.answers = [page(first, 1, 2)];
+      await feed.loadFirst();
+      loadList.answers = [null];
+
+      await feed.applyFilters(resetOffered(feed.filters(), true));
 
       expect(feed.error()).toBe('No se pudieron cargar las obras.');
       expect(feed.items().map((g) => g.id)).toEqual(['g1', 'g2']);

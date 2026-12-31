@@ -381,6 +381,23 @@ describe('GraffitiPage', () => {
       expect(el.querySelector('.feed-location')).toBeNull();
     });
 
+    it('a failed refresh does not stay as the message when "Aplicar" then fails on the first page', async () => {
+      await render([artwork('g1')], 1);
+      execute.and.rejectWith(new Error('network'));
+      (el.querySelector('.feed-header__refresh') as HTMLElement).click();
+      await settle();
+      expect(el.querySelector('.feed-notices')!.textContent).toContain('No se pudo actualizar el feed.');
+
+      sheetAnswer = { data: { ...defaultFeedFilters(), radius: 250 }, role: 'apply' };
+      (el.querySelector('.feed-header__filters') as HTMLElement).click();
+      await settle();
+
+      expect(el.querySelector('.feed-empty')!.textContent).toContain('No se pudieron cargar las obras.');
+      expect(el.querySelector('.feed-empty')!.textContent).not.toContain('No se pudo actualizar el feed.');
+      expect(button('Reintentar')).toBeDefined();
+      expect(button('Actualizar')).toBeUndefined();
+    });
+
     it('reloads the list from the first page with the choices of "Aplicar"', async () => {
       await render([artwork('g1')]);
       execute.calls.reset();

@@ -12,6 +12,9 @@ import { Coordinates, LocationError, LocationFailure } from '../../../shared/dom
  * loaded artwork asks for the next page, and a failed page keeps every artwork
  * already on screen and offers a retry from the same place. A manual refresh is the one
  * exception to appending: its first page replaces the list, once it arrives.
+ * The one other exception is "Aplicar": if its first page fails, the list is
+ * emptied and only the error is shown, since what was on screen belongs to the
+ * previous filters.
  *
  * The position is read when a list starts (opening it, applying filters,
  * refreshing) and then reused by every page of that list, so the pages never
@@ -73,6 +76,8 @@ export class GraffitiFeedService {
     this.page = 0;
     this.lastPage = null;
     this.nextPending = false;
+    // A list that starts over is not the refresh that failed before it.
+    this.refreshError.set(null);
     await this.loadPage(1, true, options.emptyOnFailure ?? false);
   }
 
