@@ -1,42 +1,56 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   IonContent, IonItem, IonSelect, IonSelectOption,
-  IonButton, IonIcon, IonText, IonSpinner, IonNote,
+  IonButton, IonIcon, IonText, IonSpinner, IonNote, IonProgressBar, IonCheckbox,
   ToastController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
-import { cameraOutline, locationOutline, closeOutline, arrowBackOutline } from 'ionicons/icons';
+import { cameraOutline, imagesOutline, locationOutline, closeOutline, arrowBackOutline } from 'ionicons/icons';
 import { CameraPort } from '../../domain/ports/camera.port';
 import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import {
-  CapturedPhoto, Coordinates, LocationError, LocationFailure, UnauthorizedError,
+  AddressResult, ArtistChoice, CapturedPhoto, ConfirmedLocation, Coordinates, GRAFFITI_STATES, GraffitiState, LocationError, LocationFailure, LocationSource,
+  PayloadTooLargeError,
+  PhotoReductionError,  UnauthorizedError,
   UPLOAD_LIMITS, ValidationError,
 } from '../../domain/models/submission.model';
+import { AltaV1Store } from '../../domain/alta-v1.store';
+import { SubmissionRepository, UploadProgress } from '../../domain/submission.repository';
 import { CreateGraffitiUseCase } from '../../application/create-graffiti.usecase';
+import { LocationMapComponent, MapChange, MapView } from '../location-map/location-map.component';
+import { AddressSearchComponent } from '../address-search/address-search.component';
+import { ArtistPickerComponent } from '../artist-picker/artist-picker.component';
 import { CategoryService } from '../../../catalog/application/category.service';
 import { AuthService } from '../../../auth/application/auth.service';
 
+/** The steps of the form, in order. */
+const STEPS = ['Fotos', 'Ubicación', 'Publicación'] as const;
+
 /**
- * What each location failure means for the person, and what fixes it. Three
- * cases, three actions: grant the permission, switch location on, or wait and
- * try again.
+ * What each location failure means for the person, and what fixes it. Picking
+ * the place on the map works in all three.
  */
 const LOCATION_MESSAGES: Record<LocationFailure, string> = {
   permission_denied:
-    'La ubicación es necesaria para publicar. El permiso está denegado: concedelo en los ajustes del dispositivo y reintentá.',
+    'El permiso de ubicación está denegado. Podés fijar el lugar a mano, moviendo el mapa.',
   unavailable:
-    'La ubicación del dispositivo está desactivada. Activala y reintentá.',
+    'La ubicación del dispositivo está desactivada. Activala y tocá «Usar mi posición actual», o fijá el lugar a mano.',
   timeout:
-    'No se pudo fijar la posición a tiempo. Reintentá.',
+    'No se pudo obtener la posición a tiempo. Tocá «Usar mi posición actual» para reintentar, o fijá el lugar a mano.',
 };
 
+/** Before there is any position: the whole world, which is not a choice. */
+const DEFAULT_VIEW: MapView = { latitude: 20, longitude: 0, zoom: 2 };
+/** Close enough to tell one wall from the next. */
+const STREET_ZOOM = 17;
+
 /**
- * The prototype's form: photos and a category. Coordinates come from the
- * device without being asked for; artist, state and description exist in the
- * API but not here. Sending is disabled until the three things are in, and the
- * form says which one is missing instead of leaving a dead button.
+ * The form in three steps: photos, location and publication data. Everything
+ * chosen is held here, so moving between steps loses nothing. Sending is
+ * disabled until the required things are in, and the form says which one is
+ * missing instead of leaving a dead button.
  */
 @Component({
   selector: 'gm-submit',
@@ -45,27 +59,81 @@ const LOCATION_MESSAGES: Record<LocationFailure, string> = {
   standalone: true,
   imports: [
     IonContent, IonItem, IonSelect, IonSelectOption,
-    IonButton, IonIcon, IonText, IonSpinner, IonNote,
-    FormsModule,
+    IonButton, IonIcon, IonText, IonSpinner, IonNote, IonProgressBar, IonCheckbox,
+    FormsModule, RouterLink, LocationMapComponent, ArtistPickerComponent, AddressSearchComponent,
   ],
 })
 export class SubmitPage implements OnInit {
   private camera = inject(CameraPort);
   private geolocation = inject(GeolocationPort);
   private createGraffiti = inject(CreateGraffitiUseCase);
+  private submissions = inject(SubmissionRepository);
+  private altaV1Store = inject(AltaV1Store);
   private router = inject(Router);
   private auth = inject(AuthService);
   private toast = inject(ToastController);
   readonly categoryService = inject(CategoryService);
 
   readonly limits = UPLOAD_LIMITS;
+  readonly steps = STEPS;
+  readonly states = GRAFFITI_STATES;
+
+  /** The step on screen, from 1. */
+  readonly step = signal(1);
+
+  /**
+   * Whether the server takes what only `alta-v1` does: the observed state and
+   * the artist, neither offered nor sent until it says so, and the address
+   * search, not offered.
+   */
+  readonly altaV1 = signal(false);
+  /** The server is being asked: publishing waits, what to send is not known. */
+  readonly checkingApi = signal(false);
+  /** This session's copy of the last valid answer, should the device fail to keep it. */
+  private lastAnswer: boolean | null = null;
+  /**
+   * The server had announced `alta-v1` and can no longer be asked. Publishing
+   * waits: the state and the artist on offer must not be dropped unsaid.
+   */
+  readonly apiUnchecked = signal(false);
 
   readonly categoryId = signal('');
+  /** Optional, and `null` for unknown authorship. */
+  readonly artist = signal<ArtistChoice | null>(null);
+  /** Optional: nothing is chosen on the person's behalf. */
+  readonly graffitiState = signal<GraffitiState | null>(null);
   readonly photos = signal<CapturedPhoto[]>([]);
-  readonly coordinates = signal<Coordinates | null>(null);
+  /** What the device last read, whether or not it is what was chosen. */
+  readonly deviceLocation = signal<Coordinates | null>(null);
+  readonly mapView = signal<MapView>(DEFAULT_VIEW);
+  /** Where the point under the pin came from; `null` while nobody has put it there. */
+  readonly pointSource = signal<LocationSource | null>(null);
+  /** The location that will be sent: only the confirm button sets it. */
+  readonly confirmed = signal<ConfirmedLocation | null>(null);
+
+  /** Selections being reduced: their photos are not in `photos` yet. */
+  readonly reducing = signal(0);
+  /** Which new graffiti the form is on: photos asked for on an earlier one are dropped. */
+  private formNumber = 0;
 
   readonly locating = signal(false);
   readonly submitting = signal(false);
+  /** Bytes sent of the upload under way; `null` when there is none to report. */
+  readonly progress = signal<UploadProgress | null>(null);
+  readonly progressRatio = computed(() => {
+    const progress = this.progress();
+    return progress ? progress.sent / progress.total : 0;
+  });
+  readonly progressLabel = computed(() => {
+    const ratio = this.progressRatio();
+    return ratio < 1 ? `Enviando… ${Math.floor(ratio * 100)} %` : 'Enviado. Guardando…';
+  });
+
+  /**
+   * Whether the person declared the photos are theirs and show nobody. Only
+   * their tick on the checkbox sets it, and publishing needs it.
+   */
+  readonly declaredRights = signal(false);
 
   /** Why the device gave no position, until it does. */
   readonly locationFailure = signal<LocationFailure | null>(null);
@@ -80,43 +148,77 @@ export class SubmitPage implements OnInit {
   readonly error = signal<string | null>(null);
 
   /**
-   * Which position request is the current one. A newer request, or emptying the
-   * form, supersedes the ones in flight: their answers are dropped.
+   * Which position request is the current one. A newer request or emptying the
+   * form supersedes the ones in flight: their answers are dropped.
    */
   private locationRequest = 0;
+  /**
+   * Counts the person's choices on the map. A reading asked for before the last
+   * one is still shown as the device's position, but no longer moves the map.
+   */
+  private choices = 0;
 
   /** What still has to be in before sending, in the order the form shows it. */
   readonly missing = computed(() => {
     const missing: string[] = [];
     if (this.photos().length === 0) missing.push('al menos una foto');
     if (!this.categoryId()) missing.push('la categoría');
-    if (!this.coordinates()) missing.push('la ubicación');
+    if (!this.confirmed()) missing.push('la ubicación');
+    if (!this.declaredRights()) missing.push('la declaración de derechos');
     return missing;
   });
 
-  /** Not while locating: the position held then is about to be replaced. */
   readonly canSubmit = computed(
-    () => this.missing().length === 0 && !this.locating() && !this.submitting()
+    () =>
+      this.missing().length === 0 &&
+      this.reducing() === 0 &&
+      !this.checkingApi() &&
+      !this.apiUnchecked() &&
+      !this.submitting()
   );
 
   constructor() {
-    addIcons({ cameraOutline, locationOutline, closeOutline, arrowBackOutline });
+    addIcons({ cameraOutline, imagesOutline, locationOutline, closeOutline, arrowBackOutline });
   }
 
   ngOnInit(): void {
     void this.loadCategories();
-    void this.locate();
+    void this.checkApi();
   }
 
   /**
-   * Ionic keeps the page alive after leaving it, so `ngOnInit` does not run on
-   * the way back: a form emptied by a publish asks for the position again here.
-   * Coming back with no position for any other reason (the last request failed)
-   * retries too, on purpose: the person may have just granted the permission or
-   * switched location on. Not while a request is already in flight.
+   * Ionic keeps the page alive after leaving it: coming back to the location
+   * step with no position (the person may have just switched location on) reads
+   * it again.
    */
   ionViewWillEnter(): void {
-    if (!this.coordinates() && !this.locating()) void this.locate();
+    // The server may have changed since: updated, rolled back, or another one.
+    void this.checkApi();
+    if (this.step() === 2) this.locateIfUnknown();
+  }
+
+  /**
+   * A failed check is judged by the last valid answer of this server, also from
+   * before a restart. Never known to have `alta-v1`, it is the previous API.
+   */
+  async checkApi(): Promise<void> {
+    if (this.checkingApi()) return;
+    this.checkingApi.set(true);
+    try {
+      const answer = await this.submissions.supportsAltaV1();
+      this.lastAnswer = answer;
+      this.altaV1.set(answer);
+      this.apiUnchecked.set(false);
+      // Not kept: this session still has it.
+      await this.altaV1Store.set(answer).catch(() => undefined);
+    } catch {
+      const announced =
+        (this.lastAnswer ?? await this.altaV1Store.get().catch(() => null)) === true;
+      this.altaV1.set(announced);
+      this.apiUnchecked.set(announced);
+    } finally {
+      this.checkingApi.set(false);
+    }
   }
 
   /**
@@ -127,23 +229,72 @@ export class SubmitPage implements OnInit {
     await this.categoryService.loadList();
   }
 
+  /** To the previous step; from the first one, out of the form. */
   back(): void {
+    if (this.step() > 1) this.goTo(this.step() - 1);
+    else this.leave();
+  }
+
+  /** Out of the form; what was chosen is still there on the way back. */
+  leave(): void {
     this.router.navigate(['/tabs/catalog']);
   }
 
-  async capture(): Promise<void> {
+  goTo(step: number): void {
+    this.step.set(Math.min(STEPS.length, Math.max(1, step)));
+    if (this.step() === 2) this.locateIfUnknown();
+  }
+
+  capture(): Promise<void> {
+    return this.addFrom((onReducing) => this.camera.capturePhotos(onReducing));
+  }
+
+  pickFromGallery(): Promise<void> {
+    return this.addFrom((onReducing) => this.camera.pickFromGallery(onReducing));
+  }
+
+  /** Camera and gallery feed the same selection, under the same limits. */
+  private async addFrom(
+    source: (onReducing: () => void) => Promise<CapturedPhoto[]>
+  ): Promise<void> {
     this.photosError.set(null);
     this.error.set(null);
-    let captured: CapturedPhoto[];
+    const form = this.formNumber;
+    let reducing = false;
+    const onReducing = () => {
+      if (reducing || form !== this.formNumber) return;
+      reducing = true;
+      this.reducing.update((n) => n + 1);
+    };
+
+    let captured: CapturedPhoto[] = [];
+    let reductionFailure: string | null = null;
+    let failure: string | null = null;
     try {
-      captured = await this.camera.capturePhotos();
+      captured = await source(onReducing);
     } catch (err) {
-      this.error.set(err instanceof Error ? err.message : 'No se pudo capturar la foto.');
+      if (err instanceof PhotoReductionError) {
+        captured = err.reduced;
+        reductionFailure = err.message;
+      } else {
+        failure = err instanceof Error ? err.message : 'No se pudo añadir la foto.';
+      }
+    }
+
+    // Emptied meanwhile: none of this belongs to the graffiti now on screen.
+    if (form !== this.formNumber) {
+      captured.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+      return;
+    }
+    if (reducing) this.reducing.update((n) => n - 1);
+    if (failure) {
+      this.error.set(failure);
       return;
     }
     this.addPhotos(captured);
-    // Refresh GPS on every photo so location always matches the shot.
-    await this.locate();
+    if (reductionFailure) {
+      this.photosError.update((other) => [reductionFailure, other].filter(Boolean).join(' '));
+    }
   }
 
   /**
@@ -159,7 +310,7 @@ export class SubmitPage implements OnInit {
     const tooBig = captured.length - sized.length;
     if (tooBig > 0) {
       problems.push(
-        `${tooBig === 1 ? 'Una foto supera' : `${tooBig} fotos superan`} el máximo de ${formatMb(maxBytesPerFile)} por foto y no se añadió${tooBig === 1 ? '' : 'eron'}.`
+        `${tooBig === 1 ? 'Una foto supera' : `${tooBig} fotos superan`} el máximo de ${formatMb(maxBytesPerFile)} por foto y no se añadió${tooBig === 1 ? '. Elegí otra.' : 'eron. Elegí otras.'}`
       );
     }
 
@@ -186,36 +337,95 @@ export class SubmitPage implements OnInit {
     });
   }
 
-  /** Ask the device again. Photos and category stay exactly as chosen. */
-  async locate(): Promise<void> {
+  /**
+   * Reads the device. Unasked (`requested` false) it only places the map while
+   * the person has not chosen; asked for, it moves the map there, and that
+   * point has to be confirmed again.
+   */
+  async locate(requested = false): Promise<void> {
     const request = ++this.locationRequest;
+    const choices = this.choices;
     this.locating.set(true);
     this.locationFailure.set(null);
     try {
       const position = await this.geolocation.getCurrentPosition();
-      if (request === this.locationRequest) this.coordinates.set(position);
+      if (request !== this.locationRequest) return;
+      this.deviceLocation.set(position);
+      const chosen = requested
+        ? choices !== this.choices
+        : this.pointSource() === 'manual' || !!this.confirmed();
+      if (!chosen) {
+        this.mapView.set({ ...position, zoom: STREET_ZOOM });
+        this.pointSource.set('device');
+        this.confirmed.set(null);
+      }
     } catch (err) {
       if (request !== this.locationRequest) return;
-      this.coordinates.set(null);
       this.locationFailure.set(err instanceof LocationError ? err.reason : 'unavailable');
     } finally {
       if (request === this.locationRequest) this.locating.set(false);
     }
   }
 
+  /**
+   * The first read, and the retry when the step is opened again. Not after a
+   * denial: asking again on our own would be insisting.
+   */
+  private locateIfUnknown(): void {
+    if (this.deviceLocation() || this.locating()) return;
+    if (this.locationFailure() === 'permission_denied') return;
+    void this.locate();
+  }
+
+  onMapChange({ view, moved }: MapChange): void {
+    this.mapView.set(view);
+    if (!moved) return;
+    this.choices++;
+    this.pointSource.set('manual');
+    this.confirmed.set(null);
+  }
+
+  /** A searched address is the person's choice: the map goes there, to be confirmed. */
+  pickAddress({ latitude, longitude }: AddressResult): void {
+    this.choices++;
+    this.mapView.set({ latitude, longitude, zoom: STREET_ZOOM });
+    this.pointSource.set('manual');
+    this.confirmed.set(null);
+  }
+
+  confirmLocation(): void {
+    const source = this.pointSource();
+    if (!source) return;
+    const { latitude, longitude } = this.mapView();
+    this.choices++;
+    this.confirmed.set({ coordinates: { latitude, longitude }, source });
+  }
+
+  /** For emptying the form: nothing asked for before matters any more. */
+  private dropPendingLocation(): void {
+    this.locationRequest++;
+    this.locating.set(false);
+  }
+
   async submit(): Promise<void> {
-    const coordinates = this.coordinates();
-    if (!this.canSubmit() || !coordinates) return;
+    const location = this.confirmed();
+    if (!this.canSubmit() || !location) return;
 
     this.submitting.set(true);
     this.error.set(null);
     this.photosError.set(null);
     try {
-      await this.createGraffiti.execute({
-        category: this.categoryId(),
-        coordinates,
-        photos: this.photos(),
-      });
+      await this.createGraffiti.execute(
+        {
+          category: this.categoryId(),
+          location,
+          photos: this.photos(),
+          declaredRights: this.declaredRights(),
+          state: (this.altaV1() && this.graffitiState()) || undefined,
+          artist: (this.altaV1() && this.artist()) || undefined,
+        },
+        (progress) => this.progress.set(progress)
+      );
       // Published: this same instance is what the next new graffiti opens on.
       this.reset();
       await this.showToast('¡Graffiti subido!');
@@ -229,24 +439,33 @@ export class SubmitPage implements OnInit {
       }
       // The selection stays: the server said what is wrong with it, and the
       // person corrects that, not the whole form.
-      if (err instanceof ValidationError) {
+      if (err instanceof ValidationError || err instanceof PayloadTooLargeError) {
         this.photosError.set(err.message);
         return;
       }
       this.error.set(err instanceof Error ? err.message : 'No se pudo crear el graffiti.');
     } finally {
       this.submitting.set(false);
+      this.progress.set(null);
     }
   }
 
   /** Back to the empty form, releasing the previews. */
   private reset(): void {
+    this.formNumber++;
+    this.reducing.set(0);
     this.photos().forEach((p) => URL.revokeObjectURL(p.previewUrl));
     this.photos.set([]);
     this.categoryId.set('');
-    this.locationRequest++;
-    this.locating.set(false);
-    this.coordinates.set(null);
+    this.graffitiState.set(null);
+    this.artist.set(null);
+    this.declaredRights.set(false);
+    this.step.set(1);
+    this.dropPendingLocation();
+    this.deviceLocation.set(null);
+    this.mapView.set(DEFAULT_VIEW);
+    this.pointSource.set(null);
+    this.confirmed.set(null);
     this.locationFailure.set(null);
     this.photosError.set(null);
     this.error.set(null);

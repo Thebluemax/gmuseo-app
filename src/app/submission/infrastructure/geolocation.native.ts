@@ -1,5 +1,5 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
-import { Geolocation } from '@capacitor/geolocation';
+import { Geolocation, PermissionStatus } from '@capacitor/geolocation';
 import { GeolocationPort } from '../domain/ports/geolocation.port';
 import { Coordinates, LocationError } from '../domain/models/submission.model';
 import { POSITION_TIMEOUT_MS } from './geolocation.web';
@@ -23,9 +23,16 @@ export class GeolocationNative extends GeolocationPort {
   private plugin = inject(GEOLOCATION_PLUGIN);
 
   async getCurrentPosition(): Promise<Coordinates> {
-    let status = await this.plugin.checkPermissions();
-    if (status.location !== 'granted') {
-      status = await this.plugin.requestPermissions({ permissions: ['location'] });
+    // With location switched off the plugin rejects the permission calls
+    // themselves, so they are mapped like any other failure.
+    let status: PermissionStatus;
+    try {
+      status = await this.plugin.checkPermissions();
+      if (status.location !== 'granted') {
+        status = await this.plugin.requestPermissions({ permissions: ['location'] });
+      }
+    } catch (err) {
+      throw toLocationError(err);
     }
     if (status.location !== 'granted') {
       throw new LocationError('permission_denied', 'Location permission denied');

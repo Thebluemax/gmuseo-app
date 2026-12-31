@@ -76,7 +76,7 @@ Changing the server with an active session logs out on the old server, clears to
 
 Requests go through `CapacitorHttp` (native HTTP layer, enabled in `capacitor.config.ts`). This avoids CORS on native and uses the device's HTTP stack.
 
-**Exception — photo upload:** `CapacitorHttp` serializes bodies as strings and corrupts multipart binaries. Photo uploads use `CapacitorWebFetch` instead (`submission/infrastructure/http-submission.repository.ts`). This path **does not go through `authInterceptor`**: routes sent this way must handle the 401 → renew → retry cycle themselves.
+**Exception — photo upload:** `CapacitorHttp` serializes bodies as strings and corrupts multipart binaries. Photo uploads go over an `XMLHttpRequest` with its methods restored from `CapacitorWebXMLHttpRequest` instead (`submission/infrastructure/upload-request.ts`). This path **does not go through `authInterceptor`**: routes sent this way must handle the 401 → renew → retry cycle themselves.
 
 ## Data layer
 
@@ -124,13 +124,17 @@ Detailed spec: `~/workspace/src/github.com/backend/GMuseo/openapi.yaml` (source 
 
 **Meta:** `GET /api/v1/version`, `GET /api/v1/health` — public
 
+**`alta-v1` check:** the submit form asks `/api/v1/version` when opened (5 s) and holds publishing while it waits. The last valid answer is kept per server in Capacitor Preferences (`AltaV1Store`). A failed check after an `alta-v1` answer shows state and artist and blocks publishing until a retry succeeds; otherwise the server is treated as the previous API.
+
 ### Media
 
 Photo URLs (`cover`, `files.lg|md|sm|thumb`) are used exactly as published by the API. The backend's `AWS_URL` decides where media lives; the client never re-roots them. Production points to the API's own host (`https://gmuseo.maximilianofernandez.net/media/…`). LAN backends point to their own MinIO proxy.
 
 ### Submission
 
-`POST /api/v1/graffitis` creates graffiti + first sighting + photos in one multipart request (auth + `create entry` permission). Fields: `category` (UUID, required), `artist_id` (UUID, optional — omit for unknown authorship), `latitude` / `longitude` (float, required), `state` (optional), `description` (optional), `files[]` (required, 1–10 images, 10 MB each). **No `title` field.**
+`POST /api/v1/geocoding/search` with `{ q }` (3–200 characters) returns up to five `{ label, latitude, longitude }`. The text goes in the body, never the URL. Searched only on confirmation; 429 and 503 carry `Retry-After`. Only offered with `alta-v1`.
+
+`POST /api/v1/graffitis` creates graffiti + first sighting + photos in one multipart request (auth + `create entry` permission). The app sends: `category` (UUID, required), `artist_id` (UUID) or `artist_name` (a new artist), never both, optional and only with `alta-v1`, `latitude` / `longitude` (as confirmed, not rounded), `location_source` (`device` \| `manual`), `declared_rights` (`true`, only when the person declared it), `state` (optional, only if the API announces `alta-v1`), `files[]` (required, 1–6 images, 4 MB each, 30 MB body) and `photo_positions[]` (from 0, the first is the cover). **No `title` field.** It goes over a raw XHR, which skips CapacitorHttp and reports upload progress.
 
 `POST /api/v1/graffitis/{id}/sightings` adds a later sighting to existing graffiti.
 

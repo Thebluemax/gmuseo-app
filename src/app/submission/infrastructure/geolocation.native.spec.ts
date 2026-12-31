@@ -74,6 +74,18 @@ describe('GeolocationNative', () => {
   });
 
   /**
+   * On Android the plugin already rejects the permission check when location is
+   * off (GeolocationPlugin.java), before any position is asked for.
+   */
+  it('reports a permission check rejected for location off as unavailable', async () => {
+    spyOn(plugin, 'checkPermissions').and.callFake(
+      () => Promise.reject(new Error('Location services are not enabled'))
+    );
+
+    expect((await rejection(geolocation.getCurrentPosition())).reason).toBe('unavailable');
+  });
+
+  /**
    * The plugin never rejects on its own timeout, so the adapter bounds the
    * wait itself: a fix that has not arrived by then is a timeout, not a hang.
    */

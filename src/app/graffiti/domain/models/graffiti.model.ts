@@ -23,13 +23,17 @@ export interface SightingPhoto extends GraffitiPhoto {
   updatedAt: string;
 }
 
-export type SightingState = 'painted_over' | 'visible' | string;
+/** The API's observed state. Open on purpose: an unknown value must be tolerated. */
+export type SightingState =
+  | 'original' | 'retouched' | 'partially_covered' | 'covered' | 'restored'
+  | (string & {});
 
 export interface GraffitiSighting {
   id: string;
   spottedBy: string;
   spottedAt: string;
-  state: SightingState;
+  /** `null` when nobody said: there is no default state. */
+  state: SightingState | null;
   description: string | null;
   photos: SightingPhoto[];
 }

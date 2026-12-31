@@ -26,6 +26,8 @@ import { SecureTokenStorageWeb } from './app/auth/infrastructure/secure-token.st
 import { authInterceptor } from './app/auth/infrastructure/auth.interceptor';
 import { SubmissionRepository } from './app/submission/domain/submission.repository';
 import { HttpSubmissionRepository } from './app/submission/infrastructure/http-submission.repository';
+import { AltaV1Store } from './app/submission/domain/alta-v1.store';
+import { PreferencesAltaV1Store } from './app/submission/infrastructure/alta-v1.store.preferences';
 import { CameraPort } from './app/submission/domain/ports/camera.port';
 import { CameraNative } from './app/submission/infrastructure/camera.native';
 import { CameraWeb } from './app/submission/infrastructure/camera.web';
@@ -49,6 +51,7 @@ bootstrapApplication(AppComponent, {
     { provide: ArtistRepository, useClass: HttpArtistRepository },
     { provide: AuthRepository, useClass: SanctumAuthRepository },
     { provide: SubmissionRepository, useClass: HttpSubmissionRepository },
+    { provide: AltaV1Store, useClass: PreferencesAltaV1Store },
     // Native camera/GPS on device, web fallbacks in the browser.
     { provide: CameraPort, useClass: Capacitor.isNativePlatform() ? CameraNative : CameraWeb },
     {

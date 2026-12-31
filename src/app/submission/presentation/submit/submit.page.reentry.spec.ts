@@ -5,11 +5,14 @@ import { provideRouter, Router, RouteReuseStrategy } from '@angular/router';
 import { IonicRouteStrategy, provideIonicAngular, ToastController } from '@ionic/angular/standalone';
 
 import { SubmitPage } from './submit.page';
+import { MAP_TILES } from '../location-map/map-tiles';
+import { PrivacyPage } from '../../../privacy/presentation/privacy.page';
 import { AppComponent } from '../../../app.component';
 import { TabsPage } from '../../../shell/tabs.page';
 import { CameraPort } from '../../domain/ports/camera.port';
 import { GeolocationPort } from '../../domain/ports/geolocation.port';
 import { SubmissionRepository } from '../../domain/submission.repository';
+import { AltaV1Store } from '../../domain/alta-v1.store';
 import { Coordinates, LocationError } from '../../domain/models/submission.model';
 import { CategoryRepository } from '../../../catalog/domain/category.repository';
 import { AuthService } from '../../../auth/application/auth.service';
@@ -49,6 +52,7 @@ describe('SubmitPage, opened again', () => {
             children: [
               { path: 'catalog', component: CatalogStubPage },
               { path: 'submit', component: SubmitPage },
+              { path: 'submit/privacy', component: PrivacyPage },
             ],
           },
         ]),
@@ -63,7 +67,18 @@ describe('SubmitPage, opened again', () => {
           },
         },
         { provide: GeolocationPort, useValue: { getCurrentPosition: locate } },
-        { provide: SubmissionRepository, useValue: { create: () => Promise.resolve('new-id') } },
+        { provide: MAP_TILES, useValue: { url: 'data:,', attribution: 'OpenStreetMap' } },
+        {
+          provide: SubmissionRepository,
+          useValue: {
+            create: () => Promise.resolve('new-id'),
+            supportsAltaV1: () => Promise.resolve(false),
+          },
+        },
+        {
+          provide: AltaV1Store,
+          useValue: { get: () => Promise.resolve(null), set: () => Promise.resolve() },
+        },
         { provide: CategoryRepository, useValue: { getList: () => Promise.resolve([CATEGORY]) } },
         { provide: AuthService, useValue: {} },
         {
@@ -100,11 +115,21 @@ describe('SubmitPage, opened again', () => {
     return fixture.debugElement.query(By.directive(SubmitPage)).nativeElement;
   }
 
+  async function confirmLocation(page: SubmitPage): Promise<void> {
+    page.goTo(2);
+    await settle();
+    page.confirmLocation();
+    page.declaredRights.set(true);
+    await settle();
+  }
+
   async function draft(): Promise<SubmitPage> {
     await open('/tabs/submit');
     const page = form();
     await page.capture();
     page.categoryId.set(CATEGORY.id);
+    await confirmLocation(page);
+    page.goTo(1);
     await settle();
     return page;
   }
@@ -131,28 +156,66 @@ describe('SubmitPage, opened again', () => {
       expect(form()).toBe(page);
       expect(host().querySelectorAll('.thumb__img').length).toBe(1);
       expect(page.categoryId()).toBe(CATEGORY.id);
-      expect(page.coordinates()).toEqual(FIRST);
+      expect(page.confirmed()?.coordinates).toEqual(FIRST);
       expect(URL.revokeObjectURL).not.toHaveBeenCalled();
     });
   }
 
-  it('asks for the position again when coming back without one, keeping the draft', async () => {
-    locate.and.callFake(() => Promise.reject(new LocationError('unavailable')));
+  it('opens the privacy notice from the last step and keeps what was chosen on the way back', async () => {
     const page = await draft();
-    expect(page.coordinates()).toBeNull();
+    page.goTo(3);
+    await settle();
+
+    (host().querySelector('.submit__privacy') as HTMLElement).click();
+    await settle();
+    expect(router.url).toBe('/tabs/submit/privacy');
+    fixture.debugElement.query(By.css('gm-privacy ion-back-button')).nativeElement.click();
+    await settle();
+
+    expect(router.url).toBe('/tabs/submit');
+    expect(form()).toBe(page);
+    expect(page.step()).toBe(3);
+    expect(page.photos().length).toBe(1);
+    expect(page.categoryId()).toBe(CATEGORY.id);
+    expect(page.confirmed()?.coordinates).toEqual(FIRST);
+    expect((host().querySelector('.submit__declaration') as HTMLIonCheckboxElement).checked).toBeTrue();
+  });
+
+  /** Nobody can agree to a sentence cut off with an ellipsis. */
+  it('shows the whole declaration on a phone', async () => {
+    const page = await draft();
+    page.goTo(3);
+    await settle();
+
+    const checkbox = host().querySelector('.submit__declaration') as HTMLElement;
+    checkbox.style.width = '280px';
+    await settle();
+    const label = checkbox.shadowRoot!.querySelector('[part="label"]') as HTMLElement;
+
+    expect(label.clientWidth).toBeGreaterThan(0);
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+  });
+
+  it('asks for the position again when coming back to the map without one', async () => {
+    locate.and.callFake(() => Promise.reject(new LocationError('unavailable')));
+    await open('/tabs/submit');
+    const page = form();
+    page.goTo(2);
+    await settle();
+    expect(page.deviceLocation()).toBeNull();
 
     await open('/tabs/catalog');
     locate.and.callFake(() => Promise.resolve(SECOND));
     await open('/tabs/submit');
 
-    expect(page.coordinates()).toEqual(SECOND);
-    expect(page.photos().length).toBe(1);
-    expect(page.categoryId()).toBe(CATEGORY.id);
+    expect(page.deviceLocation()).toEqual(SECOND);
   });
 
   it('does not ask twice when coming back while the position is still on its way', async () => {
     locate.and.callFake(() => new Promise<Coordinates>(() => {}));
     await open('/tabs/submit');
+    form().goTo(2);
+    await settle();
     expect(form().locating()).toBeTrue();
 
     await open('/tabs/catalog');
@@ -166,7 +229,7 @@ describe('SubmitPage, opened again', () => {
     const first = form();
     await first.capture();
     first.categoryId.set(CATEGORY.id);
-    await settle();
+    await confirmLocation(first);
 
     await first.submit();
     await settle();
@@ -175,12 +238,18 @@ describe('SubmitPage, opened again', () => {
     position = SECOND;
     await open('/tabs/submit');
 
-    const el: HTMLElement = fixture.debugElement.query(By.directive(SubmitPage)).nativeElement;
+    const el = host();
     expect(form()).withContext('Ionic reuses the cached page').toBe(first);
+    expect(form().step()).toBe(1);
     expect(el.querySelectorAll('.thumb__img').length).toBe(0);
     expect(form().categoryId()).toBe('');
-    expect((el.querySelector('ion-select') as HTMLIonSelectElement).value).toBe('');
-    expect(form().coordinates()).toEqual(SECOND);
+    expect(form().confirmed()).toBeNull();
+    form().goTo(2);
+    await settle();
+    expect(form().deviceLocation()).toEqual(SECOND);
+    form().goTo(3);
+    await settle();
+    expect((el.querySelector('ion-select[label="Categoría"]') as HTMLIonSelectElement).value).toBe('');
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:test/photo-1');
   });
 });

@@ -19,7 +19,7 @@
 - ID (UUID)
 - Spotter (who took the photos)
 - Spotted date (when the photos were taken)
-- State (`intact`, `damaged`, `painted_over`, `removed` — the backend is source of truth)
+- State, optional (`original`, `retouched`, `partially_covered`, `covered`, `restored` — the backend is source of truth)
 - Description (optional notes from the spotter)
 - Photos (one or more images from that visit)
 
@@ -113,7 +113,7 @@ Photo URLs are used exactly as the API publishes them. The backend's `AWS_URL` d
 
 ## Debt
 
-**SightingState enum:** `graffiti/domain/models/graffiti.model.ts` declares `SightingState = 'painted_over' | 'visible' | string`, but the API uses `intact | damaged | painted_over | removed`. The `'visible'` state is not used by the backend and should be removed.
+**SightingState:** `graffiti/domain/models/graffiti.model.ts` types the five values above, stays open to unknown ones, and `state` may be `null`.
 
 ## Contract
 

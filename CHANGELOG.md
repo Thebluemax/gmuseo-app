@@ -8,7 +8,31 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
 
 ## [Unreleased]
 
+### Changed
+- **Up to 6 photos of 4 MB each** (`subida-fotos-reducidas`). Photos are reduced
+  to a 2048 px long side. One that cannot be reduced, or is still too big, is
+  not sent, and the form asks for another.
+- **The form has three steps** (`alta-primera-version`): photos, location and
+  publication. The location is picked on an OpenStreetMap map and has to be
+  confirmed; it no longer needs the GPS.
+- **Observed state**, optional, with five new values, offered once the server
+  announces `alta-v1`.
+
+### Added
+- **Declaration of rights**: publishing needs the person to tick that the photos
+  are theirs and show nobody recognisable.
+- **Artist**, optional: searched in the catalogue by name, or added as a new one
+  when publishing. Offered once the server announces `alta-v1`.
+- **Photos from the gallery**, as well as from the camera. The first one is
+  marked as the cover.
+- **Address search** on the location step, once the server announces `alta-v1`.
+- **Privacy notice**, linked from the form and the profile.
+- **Upload progress bar** when publishing. Coordinates are sent with four
+  decimals, with where they came from and the photos' order.
+
 ### Fixed
+- **A request too large** is told apart from a lost connection when the server
+  says so.
 - **Swiping the feed with a mouse.** The photo started a native image drag, so
   no swipe ever finished. It can no longer be dragged, and neither can the
   artist link, where a swipe starting on it had the same problem.
