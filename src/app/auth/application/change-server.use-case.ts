@@ -58,7 +58,7 @@ export class ChangeServerUseCase {
 function describe(err: unknown): string {
   if (err instanceof HttpErrorResponse) {
     if (err.status === 0) return 'no responde';
-    return `responde ${err.status}${err.status === 404 ? ' (no es una API de G-Museo)' : ''}`;
+    return `responde ${err.status}${err.status === 404 ? ' (no es una API de GMuseo)' : ''}`;
   }
   if (err instanceof Error && err.name === 'TimeoutError') {
     return `no responde en ${PROBE_TIMEOUT_MS / 1000} s`;

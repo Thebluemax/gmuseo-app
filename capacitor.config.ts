@@ -2,7 +2,7 @@ import { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'io.gmuseo.app',
-  appName: 'gmuseo',
+  appName: 'GMuseo',
   webDir: 'www',
   server: {
     // Serve the app from https://localhost. The production API

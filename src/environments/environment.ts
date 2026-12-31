@@ -4,7 +4,7 @@
 
 export const environment = {
   production: false,
-  appName: "Gmuseo",
+  appName: "GMuseo",
   // Relative in dev so the ng-serve proxy (proxy.conf.json) forwards to the API
   // and avoids cross-origin CORS. Prod/native use the absolute URL.
   //
