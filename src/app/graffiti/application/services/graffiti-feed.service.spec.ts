@@ -7,7 +7,7 @@ import { GraffitiFilters } from '../../domain/models/graffiti-filters.model';
 import { PaginatedResponse } from '../../../shared/domain/pagination.model';
 import { GeolocationPort } from '../../../shared/domain/ports/geolocation.port';
 import { Coordinates, LocationError } from '../../../shared/domain/geolocation.model';
-import { defaultFeedFilters, FeedFilters } from '../../domain/models/feed-filters.model';
+import { defaultFeedFilters, FeedFilters, resetOffered } from '../../domain/models/feed-filters.model';
 
 const CATEGORY_A = 'a20c46cf-596c-4481-a214-ec3f025b83a8';
 const CATEGORY_B = 'a20c46cf-57f4-4c1d-b358-df1c0c34e986';
@@ -413,11 +413,158 @@ describe('GraffitiFeedService', () => {
 
       const pending = feed.applyFilters({ ...defaultFeedFilters(), radius: 250 });
       expect(feed.loading()).toBeTrue();
+      expect(feed.replacing()).toBeTrue();
       await pending;
+      expect(feed.replacing()).toBeFalse();
 
       expect(loadList.calls.at(-1)).toEqual({ ...SENT, sort: 'nearest' as const, radius: 250, page: 1, perPage: SIZE });
       expect(feed.items().map((g) => g.id)).toEqual(['n1']);
       expect(feed.loading()).toBeFalse();
+    });
+
+    it('keeps the artworks when "Ampliar" fails on the first page', async () => {
+      loadList.answers = [page(first, 1, 2)];
+      await feed.loadFirst();
+      loadList.answers = [null];
+
+      await feed.applyFilters({ ...defaultFeedFilters(), radius: null });
+
+      expect(feed.error()).toBe('No se pudieron cargar las obras.');
+      expect(feed.items().map((g) => g.id)).toEqual(['g1', 'g2']);
+    });
+
+    it('keeps the artworks when "Limpiar" fails on the first page', async () => {
+      loadList.answers = [page(first, 1, 2)];
+      await feed.loadFirst();
+      loadList.answers = [null];
+
+      await feed.applyFilters(resetOffered(feed.filters(), true));
+
+      expect(feed.error()).toBe('No se pudieron cargar las obras.');
+      expect(feed.items().map((g) => g.id)).toEqual(['g1', 'g2']);
+
+      loadList.answers = [page(second, 1, 1)];
+      const reads = geolocation.calls;
+      await feed.retry();
+
+      // A retry of a failed first page starts over, so it reads the position again.
+      expect(geolocation.calls).toBe(reads + 1);
+      expect(loadList.calls.at(-1)).toEqual(jasmine.objectContaining({ page: 1 }));
+      expect(feed.error()).toBeNull();
+      expect(feed.items().map((g) => g.id)).toEqual(['g3', 'g4']);
+    });
+
+    it('a refresh failure does not outlive the list that starts after it: loadFirst', async () => {
+      loadList.answers = [null];
+      await feed.refresh();
+      expect(feed.refreshError()).not.toBeNull();
+
+      loadList.answers = [page(first, 1, 1)];
+      await feed.loadFirst();
+
+      expect(feed.refreshError()).toBeNull();
+    });
+
+    it('a refresh failure does not outlive the list that starts after it: applied filters', async () => {
+      loadList.answers = [null];
+      await feed.refresh();
+      expect(feed.refreshError()).not.toBeNull();
+
+      loadList.answers = [page(first, 1, 1)];
+      await feed.applyFilters({ ...defaultFeedFilters(), radius: 250 });
+
+      expect(feed.refreshError()).toBeNull();
+    });
+
+    it('keeps the artworks when the position is retried and the first page fails', async () => {
+      geolocation.answer = new LocationError('permission_denied');
+      loadList.answers = [page(first, 1, 2)];
+      await feed.loadFirst();
+
+      geolocation.answer = DEVICE;
+      loadList.answers = [null];
+      await feed.loadFirst();
+
+      expect(feed.error()).toBe('No se pudieron cargar las obras.');
+      expect(feed.position()).toEqual(SENT);
+      expect(feed.items().map((g) => g.id)).toEqual(['g1', 'g2']);
+
+      loadList.answers = [page(second, 1, 1)];
+      await feed.retry();
+
+      expect(feed.error()).toBeNull();
+      expect(feed.items().map((g) => g.id)).toEqual(['g3', 'g4']);
+    });
+
+    it('a next page asked after the first page failed reads the position again, and asks for the first page', async () => {
+      geolocation.answer = new LocationError('permission_denied');
+      loadList.answers = [page(first, 1, 2)];
+      await feed.loadFirst();
+
+      geolocation.answer = DEVICE;
+      loadList.answers = [null];
+      await feed.loadFirst();
+      const reads = geolocation.calls;
+
+      loadList.answers = [page(second, 1, 1)];
+      await feed.loadNext();
+
+      expect(geolocation.calls).toBe(reads + 1);
+      expect(loadList.calls.at(-1)).toEqual({ ...NEAR, page: 1, perPage: SIZE });
+      expect(feed.position()).toEqual(SENT);
+      expect(feed.error()).toBeNull();
+      expect(feed.items().map((g) => g.id)).toEqual(['g3', 'g4']);
+    });
+
+    it('shows the first artwork once the filters are applied, and not before', async () => {
+      loadList.answers = [page(first, 1, 1)];
+      await feed.loadFirst();
+      const before = feed.revision();
+      loadList.answers = [page(second, 1, 1)];
+
+      await feed.applyFilters({ ...defaultFeedFilters(), radius: 250 });
+
+      expect(feed.revision()).toBe(before + 1);
+    });
+
+    it('clears the previous results when "Aplicar" fails on the first page, and retries from the start', async () => {
+      loadList.answers = [page(first, 1, 2), page(second, 2, 2)];
+      await feed.loadFirst();
+      await feed.loadNext();
+      const before = feed.revision();
+      loadList.answers = [null, page([graffiti('n1')], 1, 1)];
+
+      await feed.applyFilters({ ...defaultFeedFilters(), radius: 250 }, { emptyOnFailure: true });
+
+      expect(feed.error()).toBe('No se pudieron cargar las obras.');
+      expect(feed.items()).toEqual([]);
+      expect(feed.revision()).toBe(before);
+
+      await feed.retry();
+
+      expect(loadList.calls.at(-1)).toEqual(jasmine.objectContaining({ page: 1, radius: 250 }));
+      expect(feed.error()).toBeNull();
+      expect(feed.items().map((g) => g.id)).toEqual(['n1']);
+    });
+
+    it('drops a refresh answered after the filters were applied, and clears its own wait', async () => {
+      loadList.answers = [page(first, 1, 1)];
+      await feed.loadFirst();
+      let release!: (value: PaginatedResponse<Graffiti>) => void;
+      spyOn(loadList, 'execute').and.returnValues(
+        new Promise<PaginatedResponse<Graffiti>>((resolve) => (release = resolve)),
+        Promise.resolve(page([graffiti('n1')], 1, 1)),
+      );
+
+      const refreshing = feed.refresh();
+      await untilCalled(loadList.execute as jasmine.Spy);
+      await feed.applyFilters({ ...defaultFeedFilters(), radius: 250 });
+      release(page([graffiti('stale')], 1, 1));
+      await refreshing;
+
+      expect(feed.items().map((g) => g.id)).toEqual(['n1']);
+      expect(feed.refreshing()).toBeFalse();
+      expect(feed.refreshError()).toBeNull();
     });
 
     it('keeps the position read when the list opens for its later pages', async () => {
@@ -471,7 +618,7 @@ describe('GraffitiFeedService', () => {
       expect(geolocation.calls).toBe(1);
     });
 
-    it('lists the chosen category and artist newest first, with no distance', async () => {
+    it('lists the chosen category and artist in the order chosen, with no distance', async () => {
       geolocation.answer = new LocationError('permission_denied');
       loadList.answers = [page(first, 1, 1)];
 
@@ -480,11 +627,36 @@ describe('GraffitiFeedService', () => {
       });
 
       expect(loadList.calls).toEqual([{
-        category: [CATEGORY_A], artist: [ARTIST], ...NO_POSITION, page: 1, perPage: SIZE,
+        category: [CATEGORY_A], artist: [ARTIST], sort: 'oldest' as const, page: 1, perPage: SIZE,
       }]);
       expect(feed.position()).toBeNull();
       expect(feed.applied().radius).toBeNull();
+      expect(feed.applied().sort).toBe('oldest');
+    });
+
+    it('lists newest first when the order chosen is nearest, which needs a position', async () => {
+      geolocation.answer = new LocationError('permission_denied');
+      loadList.answers = [page(first, 1, 1)];
+
+      await feed.applyFilters(defaultFeedFilters());
+
+      expect(loadList.calls[0]).toEqual({ ...NO_POSITION, page: 1, perPage: SIZE });
       expect(feed.applied().sort).toBe('latest');
+      expect(feed.filters().sort).toBe('nearest');
+    });
+
+    it('keeps the order chosen without a position and sends it again with the position', async () => {
+      geolocation.answer = new LocationError('permission_denied');
+      loadList.answers = [page(first, 1, 2)];
+      await feed.applyFilters({ ...defaultFeedFilters(), sort: 'oldest' as const });
+      expect(loadList.calls[0]).toEqual({ sort: 'oldest' as const, page: 1, perPage: SIZE });
+
+      geolocation.answer = DEVICE;
+      loadList.answers = [page(second, 1, 1)];
+      await feed.refresh();
+
+      expect(loadList.calls.at(-1)).toEqual({ ...SENT, sort: 'oldest' as const, radius: 1000, page: 1, perPage: SIZE });
+      expect(feed.applied().sort).toBe('oldest');
     });
 
     it('keeps the chosen distance and order while it is not applied', async () => {

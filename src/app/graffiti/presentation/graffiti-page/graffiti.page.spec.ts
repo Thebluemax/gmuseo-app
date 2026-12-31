@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { provideIonicAngular } from '@ionic/angular/standalone';
+import { ModalController, provideIonicAngular } from '@ionic/angular/standalone';
 
 import { GraffitiPage } from './graffiti.page';
 import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
@@ -9,6 +9,8 @@ import { CategoryService } from '../../../catalog/application/category.service';
 import { GeolocationPort } from '../../../shared/domain/ports/geolocation.port';
 import { Graffiti } from '../../domain/models/graffiti.model';
 import { Coordinates, LocationError } from '../../../shared/domain/geolocation.model';
+import { defaultFeedFilters, FeedFilters } from '../../domain/models/feed-filters.model';
+import { GraffitiFiltersSheetComponent } from '../graffiti-filters-sheet/graffiti-filters-sheet';
 
 const artwork = (id: string): Graffiti => ({
   id, category: 'c', artist: null, latitude: 40.4168, longitude: -3.7038, createdAt: null,
@@ -31,6 +33,10 @@ function fakeDevice(answer: () => Promise<Coordinates> = () => Promise.resolve({
 
 let lastDevice: FakeDevice;
 
+/** What the filters sheet answers when it is dismissed: `apply` with the choices, or nothing. */
+let sheetAnswer: { data: FeedFilters | null; role: string };
+let modalCreate: jasmine.Spy;
+
 /** The page on the real feed service, with the network replaced by `execute`. */
 describe('GraffitiPage', () => {
   let execute: jasmine.Spy;
@@ -47,9 +53,17 @@ describe('GraffitiPage', () => {
       .find((b) => b.textContent?.trim() === label);
   }
 
+  /** The "Filtros" button's text, with its count when there is one. */
+  const filtersText = () => el.querySelector('.feed-header__filters')?.textContent?.replace(/\s+/g, ' ').trim();
+
   /** The first page answers with `data`; later pages can be set by the test. */
   async function render(data: Graffiti[] = [], last = 1, device: FakeDevice = fakeDevice()) {
     lastDevice = device;
+    sheetAnswer = { data: null, role: 'cancel' };
+    modalCreate = jasmine.createSpy('create').and.callFake(async () => ({
+      present: () => Promise.resolve(),
+      onDidDismiss: () => Promise.resolve(sheetAnswer),
+    }));
     execute = jasmine.createSpy('execute').and.resolveTo(listing(data, last));
     TestBed.configureTestingModule({
       imports: [GraffitiPage],
@@ -58,6 +72,10 @@ describe('GraffitiPage', () => {
         { provide: LoadGraffitiListUseCase, useValue: { execute } },
         { provide: GeolocationPort, useValue: device },
         { provide: CategoryService, useValue: { categories: signal([]), loadList: () => Promise.resolve() } },
+        {
+          provide: ModalController,
+          useValue: { create: modalCreate },
+        },
       ],
     });
     fixture = TestBed.createComponent(GraffitiPage);
@@ -105,6 +123,65 @@ describe('GraffitiPage', () => {
 
       expect(execute).toHaveBeenCalledTimes(2);
       expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(1);
+    });
+  });
+
+  describe('empty list and the choices made', () => {
+    it('offers "Ampliar búsqueda" when the 1 km distance is the only choice, and says so', async () => {
+      await render();
+
+      expect(button('Ampliar búsqueda')).toBeDefined();
+      expect(button('Limpiar filtros')).toBeUndefined();
+      expect(button('Actualizar')).toBeDefined();
+      expect(el.querySelector('.feed-empty')!.textContent).toContain('No hay obras a menos de 1 km.');
+    });
+
+    it('widens the distance on "Ampliar búsqueda", keeping the other choices, and lists again', async () => {
+      await render();
+      execute.calls.reset();
+      execute.and.resolveTo(listing([artwork('w1')]));
+
+      button('Ampliar búsqueda')!.click();
+      await settle();
+
+      const call = execute.calls.mostRecent().args[0];
+      expect(call.radius).toBeUndefined();
+      expect(call.sort).toBe('nearest');
+      expect(call.page).toBe(1);
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(1);
+      expect(filtersText()).toBe('Filtros (1)');
+    });
+
+    it('offers "Limpiar filtros" when a choice differs, and clears the offered sections on it', async () => {
+      await render();
+      await TestBed.inject(GraffitiFeedService).applyFilters({ ...defaultFeedFilters(), category: ['cat-a'] });
+      await settle();
+
+      expect(button('Limpiar filtros')).toBeDefined();
+      expect(button('Ampliar búsqueda')).toBeUndefined();
+      expect(button('Actualizar')).toBeDefined();
+      expect(el.querySelector('.feed-empty')!.textContent).toContain('Ninguna obra cumple los filtros elegidos.');
+
+      execute.calls.reset();
+      button('Limpiar filtros')!.click();
+      await settle();
+
+      const call = execute.calls.mostRecent().args[0];
+      expect(call.category).toBeUndefined();
+      expect(call.radius).toBe(1000);
+      expect(call.sort).toBe('nearest');
+      expect(filtersText()).toBe('Filtros');
+    });
+
+    it('without a position offers only "Actualizar", even when a distance was chosen before', async () => {
+      await render([], 1, fakeDevice(() => Promise.reject(new LocationError('permission_denied'))));
+      await TestBed.inject(GraffitiFeedService).applyFilters({ ...defaultFeedFilters(), radius: 250 });
+      await settle();
+
+      expect(button('Ampliar búsqueda')).toBeUndefined();
+      expect(button('Limpiar filtros')).toBeUndefined();
+      expect(button('Actualizar')).toBeDefined();
+      expect(el.querySelector('.feed-empty')!.textContent).toContain('No hay graffitis disponibles.');
     });
   });
 
@@ -236,15 +313,127 @@ describe('GraffitiPage', () => {
       expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(2);
     });
 
-    it('does nothing on Filtros until the sheet exists', async () => {
+    it('opens the filters sheet with what the list applies and the position it has', async () => {
+      await render([artwork('g1')]);
+
+      (el.querySelector('.feed-header__filters') as HTMLElement).click();
+      await settle();
+
+      expect(modalCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        component: GraffitiFiltersSheetComponent,
+        componentProps: { initial: defaultFeedFilters(), hasPosition: true },
+      }));
+    });
+
+    it('leaves the list as it was when the sheet is closed without "Aplicar"', async () => {
       await render([artwork('g1')]);
       execute.calls.reset();
+      sheetAnswer = { data: { ...defaultFeedFilters(), radius: 250 }, role: 'cancel' };
 
-      Array.from(header().querySelectorAll('ion-button'))
-        .find((b) => b.textContent?.trim() === 'Filtros')!.click();
+      (el.querySelector('.feed-header__filters') as HTMLElement).click();
       await settle();
 
       expect(execute).not.toHaveBeenCalled();
+      expect(filtersText()).toBe('Filtros');
+    });
+
+    it('shows progress over the list while the filters are applied, and keeps the artworks', async () => {
+      await render([artwork('g1'), artwork('g2')], 2);
+      execute.and.returnValue(new Promise(() => {}));
+      sheetAnswer = { data: { ...defaultFeedFilters(), radius: 250 }, role: 'apply' };
+
+      (el.querySelector('.feed-header__filters') as HTMLElement).click();
+      await settle();
+
+      expect(el.querySelector('.feed-refreshing')).not.toBeNull();
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(2);
+    });
+
+    it('when the first page of the filters fails, shows only the error and "Reintentar", with no artwork from before', async () => {
+      await render([artwork('g1'), artwork('g2')], 2);
+      execute.and.rejectWith(new Error('network'));
+      sheetAnswer = { data: { ...defaultFeedFilters(), radius: 250 }, role: 'apply' };
+
+      (el.querySelector('.feed-header__filters') as HTMLElement).click();
+      await settle();
+
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(0);
+      expect(el.querySelector('.feed-empty')!.textContent).toContain('No se pudieron cargar las obras.');
+      expect(el.querySelector('.feed-refreshing')).toBeNull();
+
+      execute.and.resolveTo(listing([artwork('n1')]));
+      button('Reintentar')!.click();
+      await settle();
+
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(1);
+    });
+
+    it('when the position is retried and the first page fails, keeps the artworks and offers "Reintentar"', async () => {
+      await render([artwork('g1'), artwork('g2')], 2, fakeDevice(() => Promise.reject(new LocationError('timeout'))));
+      execute.and.rejectWith(new Error('network'));
+      lastDevice.answer = () => Promise.resolve({ latitude: 40.4168, longitude: -3.7038 });
+
+      (el.querySelector('.feed-location__retry') as HTMLElement).click();
+      await settle();
+
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(2);
+      expect(el.querySelector('.feed-notice')!.textContent).toContain('No se pudieron cargar las obras.');
+      expect(el.querySelector('.feed-location')).toBeNull();
+    });
+
+    it('a failed refresh does not stay as the message when "Aplicar" then fails on the first page', async () => {
+      await render([artwork('g1')], 1);
+      execute.and.rejectWith(new Error('network'));
+      (el.querySelector('.feed-header__refresh') as HTMLElement).click();
+      await settle();
+      expect(el.querySelector('.feed-notices')!.textContent).toContain('No se pudo actualizar el feed.');
+
+      sheetAnswer = { data: { ...defaultFeedFilters(), radius: 250 }, role: 'apply' };
+      (el.querySelector('.feed-header__filters') as HTMLElement).click();
+      await settle();
+
+      expect(el.querySelector('.feed-empty')!.textContent).toContain('No se pudieron cargar las obras.');
+      expect(el.querySelector('.feed-empty')!.textContent).not.toContain('No se pudo actualizar el feed.');
+      expect(button('Reintentar')).toBeDefined();
+      expect(button('Actualizar')).toBeUndefined();
+    });
+
+    it('reloads the list from the first page with the choices of "Aplicar"', async () => {
+      await render([artwork('g1')]);
+      execute.calls.reset();
+      execute.and.resolveTo(listing([artwork('n1')]));
+      sheetAnswer = { data: { ...defaultFeedFilters(), radius: 250, category: ['cat-a'] }, role: 'apply' };
+
+      (el.querySelector('.feed-header__filters') as HTMLElement).click();
+      await settle();
+
+      expect(execute).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        page: 1, latitude: 40.4168, longitude: -3.7038, radius: 250, category: ['cat-a'], sort: 'nearest',
+      }));
+      expect(filtersText()).toBe('Filtros (2)');
+    });
+
+    it('counts the sections that differ from their defaults on the button', async () => {
+      await render([artwork('g1')]);
+      expect(filtersText()).toBe('Filtros');
+
+      const feed = TestBed.inject(GraffitiFeedService);
+      execute.and.resolveTo(listing([artwork('g1')]));
+      await feed.applyFilters({ ...defaultFeedFilters(), radius: null, artist: ['unidentified'] });
+      await settle();
+
+      expect(filtersText()).toBe('Filtros (2)');
+    });
+
+    it('counts the order chosen, but not the distance, while there is no position', async () => {
+      await render([artwork('g1')], 1, fakeDevice(() => Promise.reject(new LocationError('permission_denied'))));
+      const feed = TestBed.inject(GraffitiFeedService);
+      execute.and.resolveTo(listing([artwork('g1')]));
+
+      await feed.applyFilters({ ...defaultFeedFilters(), radius: 250, sort: 'oldest' });
+      await settle();
+
+      expect(filtersText()).toBe('Filtros (1)');
     });
   });
 
@@ -274,7 +463,7 @@ describe('GraffitiPage', () => {
   describe('without a position', () => {
     const notice = () => el.querySelector('.feed-location') as HTMLElement | null;
 
-    it('says why there is no position, and that the list shows the newest, without distance', async () => {
+    it('says why there is no position, and that the list shows its artworks without distance', async () => {
       await render([artwork('g1')], 1, fakeDevice(() => Promise.reject(new LocationError('permission_denied'))));
 
       expect(notice()).not.toBeNull();

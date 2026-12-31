@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Graffiti } from '../../domain/models/graffiti.model';
 import { GraffitiFilters } from '../../domain/models/graffiti-filters.model';
-import { defaultFeedFilters, FeedFilters } from '../../domain/models/feed-filters.model';
+import { defaultFeedFilters, effectiveSort, FeedFilters } from '../../domain/models/feed-filters.model';
 import { LoadGraffitiListUseCase } from '../usecases/load-graffiti-list.usecase';
 import { GeolocationPort } from '../../../shared/domain/ports/geolocation.port';
 import { Coordinates, LocationError, LocationFailure } from '../../../shared/domain/geolocation.model';
@@ -12,12 +12,16 @@ import { Coordinates, LocationError, LocationFailure } from '../../../shared/dom
  * loaded artwork asks for the next page, and a failed page keeps every artwork
  * already on screen and offers a retry from the same place. A manual refresh is the one
  * exception to appending: its first page replaces the list, once it arrives.
+ * The one other exception is "Aplicar": if its first page fails, the list is
+ * emptied and only the error is shown, since what was on screen belongs to the
+ * previous filters.
  *
  * The position is read when a list starts (opening it, applying filters,
  * refreshing) and then reused by every page of that list, so the pages never
  * come from two different points. Without a position the list is still shown,
- * unrestricted by distance and newest first; the choices the person made stay
- * in `filters` and apply again once a position comes back.
+ * unrestricted by distance, in the order chosen (nearest falls back to newest
+ * first); the choices the person made stay in `filters` and apply again once a
+ * position comes back.
  */
 @Injectable({ providedIn: 'root' })
 export class GraffitiFeedService {
@@ -30,6 +34,9 @@ export class GraffitiFeedService {
   readonly items = signal<Graffiti[]>([]);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
+
+  /** The first page of a list that starts over is on its way: the list on screen stays, under a progress mark. */
+  readonly replacing = signal(false);
 
   readonly refreshing = signal(false);
   readonly refreshError = signal<string | null>(null);
@@ -44,13 +51,13 @@ export class GraffitiFeedService {
   readonly locationFailure = signal<LocationFailure | null>(null);
 
   /**
-   * What the list actually applies. Without a position: no distance, and the
-   * newest first whatever order was chosen.
+   * What the list actually applies. Without a position: no distance, and nearest
+   * becomes newest first; a chosen "Más antiguas" still applies.
    */
   readonly applied = computed<FeedFilters>(() => {
     const chosen = this.filters();
     if (this.position() !== null) return chosen;
-    return { ...chosen, radius: null, sort: 'latest' };
+    return { ...chosen, radius: null, sort: effectiveSort(chosen.sort, false) };
   });
 
   private page = 0;
@@ -64,17 +71,26 @@ export class GraffitiFeedService {
    * First page, from scratch. Reads the position first, so this is also the
    * retry after a position was refused or missing.
    */
-  async loadFirst(): Promise<void> {
+  async loadFirst(options: FirstPageOptions = {}): Promise<void> {
     this.generation++;
     this.page = 0;
     this.lastPage = null;
-    await this.loadPage(1, true);
+    this.nextPending = false;
+    // A list that starts over is not the refresh that failed before it.
+    this.refreshError.set(null);
+    await this.loadPage(1, true, options.emptyOnFailure ?? false);
   }
 
-  /** Applies the chosen filters: the list starts again from the first page. */
-  async applyFilters(filters: FeedFilters): Promise<void> {
+  /**
+   * Applies the chosen filters: the list starts again from the first page, and
+   * shows the first artwork once it arrives. Only "Aplicar" in the sheet passes
+   * `emptyOnFailure`: then a first page that fails empties the list, since what is
+   * on screen belongs to the previous filters.
+   */
+  async applyFilters(filters: FeedFilters, options: FirstPageOptions = {}): Promise<void> {
     this.filters.set(filters);
-    await this.loadFirst();
+    await this.loadFirst(options);
+    if (this.error() === null) this.revision.update((n) => n + 1);
   }
 
   /**
@@ -88,8 +104,13 @@ export class GraffitiFeedService {
       return;
     }
     if (this.loading()) return;
+    // No first page loaded yet (it failed): what is owed is that first page, read from the start.
+    if (this.page === 0) {
+      await this.loadFirst();
+      return;
+    }
     if (this.lastPage !== null && this.page >= this.lastPage) return;
-    await this.loadPage(this.page + 1, false);
+    await this.loadPage(this.page + 1, false, false);
   }
 
   /** After a failure: whatever page was being asked for, from the same spot. */
@@ -106,14 +127,23 @@ export class GraffitiFeedService {
   async refresh(): Promise<void> {
     if (this.refreshing()) return;
     this.generation++;
+    const generation = this.generation;
+    // A next page skipped by this refresh is owed. If the request interrupted was a
+    // first page (page 0), that owed page is page 1: loadNext asks for it.
     this.nextPending = this.loading();
     this.loading.set(false);
+    this.replacing.set(false);
     this.refreshing.set(true);
     this.refreshError.set(null);
     try {
       // The position has its own wait (the device's); the 10 seconds cover the request only.
       await this.locate();
       const res = await withTimeout(this.requestPage(1), GraffitiFeedService.REFRESH_TIMEOUT_MS);
+      // Filters applied meanwhile start a list of their own: this answer is stale.
+      if (generation !== this.generation) {
+        this.refreshing.set(false);
+        return;
+      }
       this.items.set(res.data);
       this.page = 1;
       this.lastPage = res.meta.last_page;
@@ -122,8 +152,9 @@ export class GraffitiFeedService {
       this.revision.update((n) => n + 1);
       this.refreshing.set(false);
     } catch {
-      this.refreshError.set('No se pudo actualizar el feed.');
       this.refreshing.set(false);
+      if (generation !== this.generation) return;
+      this.refreshError.set('No se pudo actualizar el feed.');
       if (this.nextPending) void this.loadNext();
     }
   }
@@ -168,9 +199,10 @@ export class GraffitiFeedService {
     return query;
   }
 
-  private async loadPage(page: number, locate: boolean): Promise<void> {
+  private async loadPage(page: number, locate: boolean, emptyOnFailure: boolean): Promise<void> {
     const generation = this.generation;
     this.loading.set(true);
+    this.replacing.set(page === 1);
     this.error.set(null);
     try {
       if (locate) await this.locate();
@@ -180,11 +212,27 @@ export class GraffitiFeedService {
       this.page = page;
       this.lastPage = res.meta.last_page;
     } catch {
-      if (generation === this.generation) this.error.set('No se pudieron cargar las obras.');
+      if (generation === this.generation) {
+        this.error.set('No se pudieron cargar las obras.');
+        // Only when the filters are new: a first page that fails then leaves nothing of the list before.
+        if (page === 1 && emptyOnFailure) this.items.set([]);
+        if (page === 1) {
+          this.page = 0;
+          this.lastPage = null;
+        }
+      }
     } finally {
-      if (generation === this.generation) this.loading.set(false);
+      if (generation === this.generation) {
+        this.loading.set(false);
+        this.replacing.set(false);
+      }
     }
   }
+}
+
+/** How a list's first page is loaded. `emptyOnFailure`: a failure empties the list (only "Aplicar" does). */
+export interface FirstPageOptions {
+  emptyOnFailure?: boolean;
 }
 
 /**

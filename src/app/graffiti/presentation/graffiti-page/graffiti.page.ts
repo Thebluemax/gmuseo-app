@@ -3,23 +3,28 @@ import {
 } from '@angular/core';
 import {
   IonButton, IonContent, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonRefresher,
-  IonRefresherContent, IonSpinner, InfiniteScrollCustomEvent, RefresherCustomEvent,
+  IonRefresherContent, IonSpinner, InfiniteScrollCustomEvent, ModalController, RefresherCustomEvent,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { refreshOutline } from 'ionicons/icons';
-import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
 import { CategoryService } from '../../../catalog/application/category.service';
-import { GraffitiFeedCardComponent } from '../components/graffiti-feed-card/graffiti-feed-card';
-import { environment } from 'src/environments/environment';
 import { LocationFailure } from '../../../shared/domain/geolocation.model';
+import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
+import {
+  activeFilterCount, FeedFilters, resetOffered, withoutDistance,
+} from '../../domain/models/feed-filters.model';
+import { GraffitiFeedCardComponent } from '../components/graffiti-feed-card/graffiti-feed-card';
+import { preloadImage } from '../components/graffiti-feed-card/preload-image';
+import { formatDistance } from '../format/feed-format';
+import { GraffitiFiltersSheetComponent } from '../graffiti-filters-sheet/graffiti-filters-sheet';
+import { environment } from 'src/environments/environment';
 
 /** What the person reads when the list has no position, by the reason it has none. */
 const LOCATION_MESSAGES: Record<LocationFailure, string> = {
-  permission_denied: 'No tenemos permiso de ubicación. Mostramos las obras más recientes, sin distancias.',
-  unavailable: 'No podemos saber dónde estás. Mostramos las obras más recientes, sin distancias.',
-  timeout: 'No llegó tu posición a tiempo. Mostramos las obras más recientes, sin distancias.',
+  permission_denied: 'No tenemos permiso de ubicación. Mostramos las obras sin distancias.',
+  unavailable: 'No podemos saber dónde estás. Mostramos las obras sin distancias.',
+  timeout: 'No llegó tu posición a tiempo. Mostramos las obras sin distancias.',
 };
-import { preloadImage } from '../components/graffiti-feed-card/preload-image';
 
 /**
  * Explorar: the feed as a list of artwork cards, one above the other. The
@@ -43,8 +48,33 @@ export class GraffitiPage implements OnInit {
   /** The one visible name, from the environment (decision 9 of diseno-app-v1). */
   readonly appName = environment.appName;
   private categoryService = inject(CategoryService);
+  private modals = inject(ModalController);
 
   private content = viewChild(IonContent);
+
+  /** The number on the "Filtros" button: the sections offered that differ from their defaults. */
+  readonly filtersCount = computed(
+    () => activeFilterCount(this.feed.filters(), this.feed.position() !== null),
+  );
+
+  /**
+   * An empty list can widen its distance only when no other choice differs from
+   * its default (then "Limpiar filtros" is offered instead) and a distance is
+   * applied. Without a position the applied distance is "Todo", so nothing is offered.
+   */
+  readonly canWiden = computed(
+    () => this.filtersCount() === 0 && this.feed.applied().radius !== null,
+  );
+
+  /** What the empty list says: the failure if there is one, else why nothing is shown. */
+  readonly emptyMessage = computed(() => {
+    const failure = this.feed.refreshError() ?? this.feed.error();
+    if (failure) return failure;
+    if (this.filtersCount() > 0) return 'Ninguna obra cumple los filtros elegidos.';
+    const radius = this.feed.applied().radius;
+    if (radius !== null) return `No hay obras a menos de ${formatDistance(radius)}.`;
+    return 'No hay graffitis disponibles.';
+  });
 
   /** Category id → name, from the catalogue. A card whose category is not here shows none. */
   private categoryNames = computed(
@@ -96,6 +126,16 @@ export class GraffitiPage implements OnInit {
     void this.feed.retry();
   }
 
+  /** The offered sections back to their defaults, and the list starts over with them. */
+  onClearFilters(): void {
+    void this.feed.applyFilters(resetOffered(this.feed.filters(), this.feed.position() !== null));
+  }
+
+  /** The same choices without the distance limit: the list starts over. */
+  onWiden(): void {
+    void this.feed.applyFilters(withoutDistance(this.feed.filters()));
+  }
+
   /** Reads the position again and starts the list over with it, keeping the choices made. */
   onRetryLocation(): void {
     void this.feed.loadFirst();
@@ -105,6 +145,17 @@ export class GraffitiPage implements OnInit {
     return LOCATION_MESSAGES[reason];
   }
 
-  /** The filters sheet opens here once it exists (tarea 5.1). Until then the button does nothing. */
-  onFilters(): void {}
+  /**
+   * Opens the filters sheet with what the list applies. Only "Aplicar" changes
+   * the list; any other way out leaves it as it was.
+   */
+  async onFilters(): Promise<void> {
+    const modal = await this.modals.create({
+      component: GraffitiFiltersSheetComponent,
+      componentProps: { initial: this.feed.filters(), hasPosition: this.feed.position() !== null },
+    });
+    await modal.present();
+    const { data, role } = await modal.onDidDismiss<FeedFilters>();
+    if (role === 'apply' && data) await this.feed.applyFilters(data, { emptyOnFailure: true });
+  }
 }

@@ -1,0 +1,82 @@
+<ion-header>
+  <ion-toolbar>
+    <ion-title>Filtros</ion-title>
+    <ion-buttons slot="end">
+      <ion-button (click)="close()">Cerrar</ion-button>
+    </ion-buttons>
+  </ion-toolbar>
+</ion-header>
+
+<ion-content>
+  <ion-list>
+    @if (hasPosition) {
+      <ion-list-header>
+        <ion-label>Distancia</ion-label>
+      </ion-list-header>
+      <ion-radio-group aria-label="Distancia" [value]="radiusValue()" (ionChange)="setRadius($event.detail.value)">
+        @for (option of distanceOptions; track option.value) {
+          <ion-item>
+            <ion-radio labelPlacement="end" [value]="option.value">{{ option.label }}</ion-radio>
+          </ion-item>
+        }
+      </ion-radio-group>
+    }
+
+    <ion-list-header>
+      <ion-label>Categoría</ion-label>
+    </ion-list-header>
+    @for (category of categories(); track category.id) {
+      <ion-item>
+        <ion-checkbox labelPlacement="end" [checked]="isChecked(draft().category, category.id)"
+          (ionChange)="toggleCategory(category.id, $event.detail.checked)">{{ category.name }}</ion-checkbox>
+      </ion-item>
+    } @empty {
+      @if (categoriesError(); as message) {
+        <ion-note class="filters-sheet__note" role="alert">{{ message }}</ion-note>
+      }
+    }
+
+    <ion-list-header>
+      <ion-label>Artista</ion-label>
+    </ion-list-header>
+    <ion-item>
+      <ion-checkbox labelPlacement="end" [checked]="isChecked(draft().artist, unidentified)"
+        (ionChange)="toggleArtist(unidentified, $event.detail.checked)">Sin identificar</ion-checkbox>
+    </ion-item>
+    @for (artist of artists(); track artist.id) {
+      <ion-item>
+        <ion-checkbox labelPlacement="end" [checked]="isChecked(draft().artist, artist.id)"
+          (ionChange)="toggleArtist(artist.id, $event.detail.checked)">{{ artist.name }}</ion-checkbox>
+      </ion-item>
+    }
+    @if (artistsLoading()) {
+      <div class="filters-sheet__loading" role="status" aria-label="Cargando artistas">
+        <ion-spinner name="crescent" />
+      </div>
+    } @else if (artistsError(); as message) {
+      <ion-note class="filters-sheet__note" role="alert">{{ message }}</ion-note>
+    }
+
+    <ion-list-header>
+      <ion-label>Orden</ion-label>
+    </ion-list-header>
+    <ion-radio-group aria-label="Orden" [value]="sortValue()" (ionChange)="setSort($event.detail.value)">
+      @for (option of sortOptions; track option.value) {
+        <ion-item>
+          <ion-radio labelPlacement="end" [value]="option.value"
+            [disabled]="option.value === 'nearest' && !hasPosition">{{ option.label }}</ion-radio>
+        </ion-item>
+      }
+    </ion-radio-group>
+    @if (!hasPosition) {
+      <ion-note class="filters-sheet__note">Activa la ubicación para ordenar por cercanía</ion-note>
+    }
+  </ion-list>
+</ion-content>
+
+<ion-footer>
+  <div class="filters-sheet__actions">
+    <ion-button fill="outline" color="dark" (click)="clear()">Limpiar</ion-button>
+    <ion-button color="dark" (click)="apply()">Aplicar</ion-button>
+  </div>
+</ion-footer>

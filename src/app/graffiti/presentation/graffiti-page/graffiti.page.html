@@ -8,7 +8,12 @@
   <header class="feed-header" slot="fixed">
     <span class="feed-header__brand">{{ appName }}</span>
     <div class="feed-header__actions">
-      <ion-button fill="clear" size="small" class="feed-header__filters" (click)="onFilters()">Filtros</ion-button>
+      <ion-button fill="clear" size="small" class="feed-header__filters" (click)="onFilters()">
+        Filtros
+        @if (filtersCount() > 0) {
+          <span class="feed-header__count">({{ filtersCount() }})</span>
+        }
+      </ion-button>
       <ion-button fill="clear" size="small" class="feed-header__refresh" aria-label="Actualizar" [disabled]="feed.refreshing()" (click)="onRefresh()">
         <ion-icon slot="icon-only" name="refresh-outline"></ion-icon>
       </ion-button>
@@ -24,7 +29,7 @@
       </div>
     }
     @if (feed.items().length > 0) {
-      @if (feed.refreshing()) {
+      @if (feed.refreshing() || feed.replacing()) {
         <div class="feed-refreshing" role="status" aria-label="Actualizando">
           <ion-spinner name="crescent" />
         </div>
@@ -66,13 +71,19 @@
     <div class="feed-empty">
       <img class="feed-empty__img" src="assets/placeholder.svg" alt="" />
       <div class="feed-empty__message">
-        <span>{{ feed.refreshError() ?? feed.error() ?? 'No hay graffitis disponibles.' }}</span>
+        <span>{{ emptyMessage() }}</span>
         <!-- No artwork to drag down on, so the refresh needs a button. -->
         @if (feed.refreshError()) {
           <ion-button fill="outline" color="dark" (click)="onRefresh()">Reintentar</ion-button>
         } @else if (feed.error()) {
           <ion-button fill="outline" color="dark" (click)="onRetry()">Reintentar</ion-button>
         } @else {
+          <!-- The choices may be what empties the list: clear them, or widen the distance. -->
+          @if (filtersCount() > 0) {
+            <ion-button fill="outline" color="dark" (click)="onClearFilters()">Limpiar filtros</ion-button>
+          } @else if (canWiden()) {
+            <ion-button fill="outline" color="dark" (click)="onWiden()">Ampliar búsqueda</ion-button>
+          }
           <ion-button fill="outline" color="dark" [disabled]="feed.refreshing()" (click)="onRefresh()">Actualizar</ion-button>
         }
         @if (feed.refreshing()) {
