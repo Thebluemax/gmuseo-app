@@ -15,8 +15,14 @@ public class MainActivity extends BridgeActivity {
         // Keep the WebView's default User-Agent and append the app identifier.
         WebSettings settings = getBridge().getWebView().getSettings();
         settings.setUserAgentString(
-            settings.getUserAgentString() + " GMuseo/" + appVersionName() + " (Android; io.gmuseo.app)"
+            settings.getUserAgentString() + " GMuseo/" + appVersionName() + " (Android; io.gmuseo.app" + contactSuffix() + ")"
         );
+    }
+
+    // Contact comes from android/local.properties (gmuseo.contact) via BuildConfig.
+    private String contactSuffix() {
+        String contact = BuildConfig.GMUSEO_CONTACT;
+        return contact.isEmpty() ? "" : "; " + contact;
     }
 
     // versionName comes from package.json through android/app/build.gradle.
