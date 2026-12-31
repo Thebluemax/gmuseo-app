@@ -248,6 +248,29 @@ describe('GraffitiPage', () => {
     });
   });
 
+  describe('cards on the list', () => {
+    it('shows each card with the state of its first photo, its category name and its @alias', async () => {
+      const withState = {
+        ...artwork('g1'),
+        author: 'artur_alias',
+        distance: 400,
+        category: 'cat-tag',
+        photos: [{
+          id: 'p1',
+          files: { lg: 'l', md: 'm', sm: 's', thumb: 't' },
+          createdAt: '2026-05-17T07:03:35.000000Z',
+          state: 'covered',
+        }],
+        photosCount: 1,
+      } as Graffiti;
+      await render([withState]);
+      const card = el.querySelector('gm-graffiti-feed-card') as HTMLElement;
+      expect(card.querySelector('.feed-card__state')?.textContent).toBe('Tapado');
+      expect(card.querySelector('.feed-card__author')?.textContent).toBe('@artur_alias');
+      expect(card.textContent).toContain('400 m');
+    });
+  });
+
   describe('without a position', () => {
     const notice = () => el.querySelector('.feed-location') as HTMLElement | null;
 
