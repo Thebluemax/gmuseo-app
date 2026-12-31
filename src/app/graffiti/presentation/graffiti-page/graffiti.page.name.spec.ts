@@ -6,6 +6,7 @@ import { provideIonicAngular } from '@ionic/angular/standalone';
 import { GraffitiPage } from './graffiti.page';
 import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
 import { AuthService } from '../../../auth/application/auth.service';
+import { CategoryService } from '../../../catalog/application/category.service';
 import { environment } from 'src/environments/environment';
 
 describe('GraffitiPage name', () => {
@@ -31,6 +32,7 @@ describe('GraffitiPage name', () => {
         provideIonicAngular(),
         { provide: GraffitiFeedService, useValue: feed },
         { provide: AuthService, useValue: { isAuthenticated: signal(false) } },
+        { provide: CategoryService, useValue: { categories: signal([]), loadList: () => Promise.resolve() } },
       ],
     });
     const fixture = TestBed.createComponent(GraffitiPage);
