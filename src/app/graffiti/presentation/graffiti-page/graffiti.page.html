@@ -15,21 +15,15 @@
     </div>
   </header>
 
-  @if (feed.items().length > 0) {
-    <div class="feed-list">
-      @for (graffiti of feed.items(); let i = $index; track graffiti.id + ':' + feed.revision()) {
-        <gm-graffiti-feed-card
-          [graffiti]="graffiti"
-          [categoryName]="categoryName(graffiti.category)"
-          (visible)="onCardVisible(i)" />
-      }
-    </div>
-
-    <ion-infinite-scroll threshold="200px" (ionInfinite)="onInfinite($event)">
-      <ion-infinite-scroll-content></ion-infinite-scroll-content>
-    </ion-infinite-scroll>
-
-    <div class="feed-notices" slot="fixed">
+  <!-- Above the list in every state: a missing position is shown even when the list is empty. -->
+  <div class="feed-notices" slot="fixed">
+    @if (feed.locationFailure(); as reason) {
+      <div class="feed-notice feed-location" role="alert">
+        <span class="feed-notice__message">{{ locationMessage(reason) }}</span>
+        <ion-button size="small" fill="outline" color="dark" class="feed-location__retry" (click)="onRetryLocation()">Reintentar</ion-button>
+      </div>
+    }
+    @if (feed.items().length > 0) {
       @if (feed.refreshing()) {
         <div class="feed-refreshing" role="status" aria-label="Actualizando">
           <ion-spinner name="crescent" />
@@ -47,7 +41,23 @@
           <ion-button size="small" fill="outline" color="dark" (click)="onRetry()">Reintentar</ion-button>
         </div>
       }
+    }
+  </div>
+
+  @if (feed.items().length > 0) {
+    <div class="feed-list">
+      @for (graffiti of feed.items(); let i = $index; track graffiti.id + ':' + feed.revision()) {
+        <gm-graffiti-feed-card
+          [graffiti]="graffiti"
+          [categoryName]="categoryName(graffiti.category)"
+          (visible)="onCardVisible(i)" />
+      }
     </div>
+
+    <ion-infinite-scroll threshold="200px" (ionInfinite)="onInfinite($event)">
+      <ion-infinite-scroll-content></ion-infinite-scroll-content>
+    </ion-infinite-scroll>
+
   } @else if (feed.loading()) {
     <div class="feed-center">
       <ion-spinner name="crescent" />

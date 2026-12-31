@@ -11,6 +11,14 @@ import { GraffitiFeedService } from '../../application/services/graffiti-feed.se
 import { CategoryService } from '../../../catalog/application/category.service';
 import { GraffitiFeedCardComponent } from '../components/graffiti-feed-card/graffiti-feed-card';
 import { environment } from 'src/environments/environment';
+import { LocationFailure } from '../../../shared/domain/geolocation.model';
+
+/** What the person reads when the list has no position, by the reason it has none. */
+const LOCATION_MESSAGES: Record<LocationFailure, string> = {
+  permission_denied: 'No tenemos permiso de ubicación. Mostramos las obras más recientes, sin distancias.',
+  unavailable: 'No podemos saber dónde estás. Mostramos las obras más recientes, sin distancias.',
+  timeout: 'No llegó tu posición a tiempo. Mostramos las obras más recientes, sin distancias.',
+};
 import { preloadImage } from '../components/graffiti-feed-card/preload-image';
 
 /**
@@ -86,6 +94,15 @@ export class GraffitiPage implements OnInit {
 
   onRetry(): void {
     void this.feed.retry();
+  }
+
+  /** Reads the position again and starts the list over with it, keeping the choices made. */
+  onRetryLocation(): void {
+    void this.feed.loadFirst();
+  }
+
+  locationMessage(reason: LocationFailure): string {
+    return LOCATION_MESSAGES[reason];
   }
 
   /** The filters sheet opens here once it exists (tarea 5.1). Until then the button does nothing. */

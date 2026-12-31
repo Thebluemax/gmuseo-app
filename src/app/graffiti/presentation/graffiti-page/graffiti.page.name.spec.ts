@@ -17,6 +17,7 @@ describe('GraffitiPage name', () => {
     refreshing: signal(false),
     refreshError: signal<string | null>(null),
     revision: signal(0),
+    locationFailure: signal(null),
     loadFirst: () => Promise.resolve(),
     loadNext: () => Promise.resolve(),
     refresh: () => Promise.resolve(),

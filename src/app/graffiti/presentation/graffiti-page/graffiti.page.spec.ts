@@ -8,6 +8,7 @@ import { LoadGraffitiListUseCase } from '../../application/usecases/load-graffit
 import { CategoryService } from '../../../catalog/application/category.service';
 import { GeolocationPort } from '../../../shared/domain/ports/geolocation.port';
 import { Graffiti } from '../../domain/models/graffiti.model';
+import { Coordinates, LocationError } from '../../../shared/domain/geolocation.model';
 
 const artwork = (id: string): Graffiti => ({
   id, category: 'c', artist: null, latitude: 40.4168, longitude: -3.7038, createdAt: null,
@@ -16,8 +17,19 @@ const artwork = (id: string): Graffiti => ({
 
 const listing = (data: Graffiti[], last = 1) => ({ data, meta: { last_page: last } });
 
-/** Fake device: always the same fix, so the first page asks with a position. */
-const DEVICE = { getCurrentPosition: () => Promise.resolve({ latitude: 40.4168, longitude: -3.7038 }) };
+/** A device whose answer the test can change between reads. */
+interface FakeDevice {
+  answer: () => Promise<Coordinates>;
+  getCurrentPosition: () => Promise<Coordinates>;
+}
+
+/** Same fix every time, unless the test gives another answer. */
+function fakeDevice(answer: () => Promise<Coordinates> = () => Promise.resolve({ latitude: 40.4168, longitude: -3.7038 })): FakeDevice {
+  const device: FakeDevice = { answer, getCurrentPosition: () => device.answer() };
+  return device;
+}
+
+let lastDevice: FakeDevice;
 
 /** The page on the real feed service, with the network replaced by `execute`. */
 describe('GraffitiPage', () => {
@@ -36,14 +48,15 @@ describe('GraffitiPage', () => {
   }
 
   /** The first page answers with `data`; later pages can be set by the test. */
-  async function render(data: Graffiti[] = [], last = 1) {
+  async function render(data: Graffiti[] = [], last = 1, device: FakeDevice = fakeDevice()) {
+    lastDevice = device;
     execute = jasmine.createSpy('execute').and.resolveTo(listing(data, last));
     TestBed.configureTestingModule({
       imports: [GraffitiPage],
       providers: [
         provideIonicAngular(),
         { provide: LoadGraffitiListUseCase, useValue: { execute } },
-        { provide: GeolocationPort, useValue: DEVICE },
+        { provide: GeolocationPort, useValue: device },
         { provide: CategoryService, useValue: { categories: signal([]), loadList: () => Promise.resolve() } },
       ],
     });
@@ -232,6 +245,54 @@ describe('GraffitiPage', () => {
       await settle();
 
       expect(execute).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('without a position', () => {
+    const notice = () => el.querySelector('.feed-location') as HTMLElement | null;
+
+    it('says why there is no position, and that the list shows the newest, without distance', async () => {
+      await render([artwork('g1')], 1, fakeDevice(() => Promise.reject(new LocationError('permission_denied'))));
+
+      expect(notice()).not.toBeNull();
+      expect(notice()!.textContent).toContain('No tenemos permiso de ubicación.');
+      expect(notice()!.textContent).toContain('sin distancias');
+      expect(execute.calls.mostRecent().args[0].latitude).toBeUndefined();
+    });
+
+    it('shows the same notice with the list empty, so the reason is never hidden', async () => {
+      await render([], 1, fakeDevice(() => Promise.reject(new LocationError('timeout'))));
+
+      expect(el.querySelector('.feed-empty')).not.toBeNull();
+      expect(notice()!.textContent).toContain('No llegó tu posición a tiempo.');
+    });
+
+    it('tells switched-off location apart from a refusal', async () => {
+      await render([artwork('g1')], 1, fakeDevice(() => Promise.reject(new LocationError('unavailable'))));
+
+      expect(notice()!.textContent).toContain('No podemos saber dónde estás.');
+    });
+
+    it('retries the position from the notice, and the list comes back with distance', async () => {
+      await render([artwork('g1')], 1, fakeDevice(() => Promise.reject(new LocationError('permission_denied'))));
+      lastDevice.answer = () => Promise.resolve({ latitude: 40.4168, longitude: -3.7038 });
+      execute.calls.reset();
+      execute.and.resolveTo(listing([artwork('n1')]));
+
+      (notice()!.querySelector('.feed-location__retry') as HTMLElement).click();
+      await settle();
+
+      const call = execute.calls.mostRecent().args[0];
+      expect(call.latitude).toBe(40.4168);
+      expect(call.longitude).toBe(-3.7038);
+      expect(call.sort).toBe('nearest');
+      expect(notice()).toBeNull();
+    });
+
+    it('is not shown while the position is known', async () => {
+      await render([artwork('g1')]);
+
+      expect(notice()).toBeNull();
     });
   });
 
