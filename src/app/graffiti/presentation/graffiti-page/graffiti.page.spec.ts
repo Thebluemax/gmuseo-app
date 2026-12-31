@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { provideIonicAngular } from '@ionic/angular/standalone';
+import { ModalController, provideIonicAngular } from '@ionic/angular/standalone';
 
 import { GraffitiPage } from './graffiti.page';
 import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
@@ -9,6 +9,8 @@ import { CategoryService } from '../../../catalog/application/category.service';
 import { GeolocationPort } from '../../../shared/domain/ports/geolocation.port';
 import { Graffiti } from '../../domain/models/graffiti.model';
 import { Coordinates, LocationError } from '../../../shared/domain/geolocation.model';
+import { defaultFeedFilters, FeedFilters } from '../../domain/models/feed-filters.model';
+import { GraffitiFiltersSheetComponent } from '../graffiti-filters-sheet/graffiti-filters-sheet';
 
 const artwork = (id: string): Graffiti => ({
   id, category: 'c', artist: null, latitude: 40.4168, longitude: -3.7038, createdAt: null,
@@ -31,6 +33,10 @@ function fakeDevice(answer: () => Promise<Coordinates> = () => Promise.resolve({
 
 let lastDevice: FakeDevice;
 
+/** What the filters sheet answers when it is dismissed: `apply` with the choices, or nothing. */
+let sheetAnswer: { data: FeedFilters | null; role: string };
+let modalCreate: jasmine.Spy;
+
 /** The page on the real feed service, with the network replaced by `execute`. */
 describe('GraffitiPage', () => {
   let execute: jasmine.Spy;
@@ -47,9 +53,17 @@ describe('GraffitiPage', () => {
       .find((b) => b.textContent?.trim() === label);
   }
 
+  /** The "Filtros" button's text, with its count when there is one. */
+  const filtersText = () => el.querySelector('.feed-header__filters')?.textContent?.replace(/\s+/g, ' ').trim();
+
   /** The first page answers with `data`; later pages can be set by the test. */
   async function render(data: Graffiti[] = [], last = 1, device: FakeDevice = fakeDevice()) {
     lastDevice = device;
+    sheetAnswer = { data: null, role: 'cancel' };
+    modalCreate = jasmine.createSpy('create').and.callFake(async () => ({
+      present: () => Promise.resolve(),
+      onDidDismiss: () => Promise.resolve(sheetAnswer),
+    }));
     execute = jasmine.createSpy('execute').and.resolveTo(listing(data, last));
     TestBed.configureTestingModule({
       imports: [GraffitiPage],
@@ -58,6 +72,10 @@ describe('GraffitiPage', () => {
         { provide: LoadGraffitiListUseCase, useValue: { execute } },
         { provide: GeolocationPort, useValue: device },
         { provide: CategoryService, useValue: { categories: signal([]), loadList: () => Promise.resolve() } },
+        {
+          provide: ModalController,
+          useValue: { create: modalCreate },
+        },
       ],
     });
     fixture = TestBed.createComponent(GraffitiPage);
@@ -236,15 +254,78 @@ describe('GraffitiPage', () => {
       expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(2);
     });
 
-    it('does nothing on Filtros until the sheet exists', async () => {
+    it('opens the filters sheet with what the list applies and the position it has', async () => {
+      await render([artwork('g1')]);
+
+      (el.querySelector('.feed-header__filters') as HTMLElement).click();
+      await settle();
+
+      expect(modalCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        component: GraffitiFiltersSheetComponent,
+        componentProps: { initial: defaultFeedFilters(), hasPosition: true },
+      }));
+    });
+
+    it('leaves the list as it was when the sheet is closed without "Aplicar"', async () => {
       await render([artwork('g1')]);
       execute.calls.reset();
+      sheetAnswer = { data: { ...defaultFeedFilters(), radius: 250 }, role: 'cancel' };
 
-      Array.from(header().querySelectorAll('ion-button'))
-        .find((b) => b.textContent?.trim() === 'Filtros')!.click();
+      (el.querySelector('.feed-header__filters') as HTMLElement).click();
       await settle();
 
       expect(execute).not.toHaveBeenCalled();
+      expect(filtersText()).toBe('Filtros');
+    });
+
+    it('shows progress over the list while the filters are applied, and keeps the artworks', async () => {
+      await render([artwork('g1'), artwork('g2')], 2);
+      execute.and.returnValue(new Promise(() => {}));
+      sheetAnswer = { data: { ...defaultFeedFilters(), radius: 250 }, role: 'apply' };
+
+      (el.querySelector('.feed-header__filters') as HTMLElement).click();
+      await settle();
+
+      expect(el.querySelector('.feed-refreshing')).not.toBeNull();
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(2);
+    });
+
+    it('reloads the list from the first page with the choices of "Aplicar"', async () => {
+      await render([artwork('g1')]);
+      execute.calls.reset();
+      execute.and.resolveTo(listing([artwork('n1')]));
+      sheetAnswer = { data: { ...defaultFeedFilters(), radius: 250, category: ['cat-a'] }, role: 'apply' };
+
+      (el.querySelector('.feed-header__filters') as HTMLElement).click();
+      await settle();
+
+      expect(execute).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        page: 1, latitude: 40.4168, longitude: -3.7038, radius: 250, category: ['cat-a'], sort: 'nearest',
+      }));
+      expect(filtersText()).toBe('Filtros (2)');
+    });
+
+    it('counts the sections that differ from their defaults on the button', async () => {
+      await render([artwork('g1')]);
+      expect(filtersText()).toBe('Filtros');
+
+      const feed = TestBed.inject(GraffitiFeedService);
+      execute.and.resolveTo(listing([artwork('g1')]));
+      await feed.applyFilters({ ...defaultFeedFilters(), radius: null, artist: ['unidentified'] });
+      await settle();
+
+      expect(filtersText()).toBe('Filtros (2)');
+    });
+
+    it('counts without distance and order while there is no position', async () => {
+      await render([artwork('g1')], 1, fakeDevice(() => Promise.reject(new LocationError('permission_denied'))));
+      const feed = TestBed.inject(GraffitiFeedService);
+      execute.and.resolveTo(listing([artwork('g1')]));
+
+      await feed.applyFilters({ ...defaultFeedFilters(), radius: 250, sort: 'oldest' });
+      await settle();
+
+      expect(filtersText()).toBe('Filtros');
     });
   });
 

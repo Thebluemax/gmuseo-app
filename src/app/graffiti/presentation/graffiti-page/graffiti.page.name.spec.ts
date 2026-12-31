@@ -8,6 +8,7 @@ import { GraffitiFeedService } from '../../application/services/graffiti-feed.se
 import { AuthService } from '../../../auth/application/auth.service';
 import { CategoryService } from '../../../catalog/application/category.service';
 import { environment } from 'src/environments/environment';
+import { defaultFeedFilters } from '../../domain/models/feed-filters.model';
 
 describe('GraffitiPage name', () => {
   const feed = {
@@ -18,6 +19,11 @@ describe('GraffitiPage name', () => {
     refreshError: signal<string | null>(null),
     revision: signal(0),
     locationFailure: signal(null),
+    replacing: signal(false),
+    filters: signal(defaultFeedFilters()),
+    position: signal(null),
+    applied: signal(defaultFeedFilters()),
+    applyFilters: () => Promise.resolve(),
     loadFirst: () => Promise.resolve(),
     loadNext: () => Promise.resolve(),
     refresh: () => Promise.resolve(),

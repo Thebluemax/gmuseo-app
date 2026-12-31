@@ -3,13 +3,15 @@ import {
 } from '@angular/core';
 import {
   IonButton, IonContent, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonRefresher,
-  IonRefresherContent, IonSpinner, InfiniteScrollCustomEvent, RefresherCustomEvent,
+  IonRefresherContent, IonSpinner, InfiniteScrollCustomEvent, ModalController, RefresherCustomEvent,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { refreshOutline } from 'ionicons/icons';
 import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
 import { CategoryService } from '../../../catalog/application/category.service';
 import { GraffitiFeedCardComponent } from '../components/graffiti-feed-card/graffiti-feed-card';
+import { GraffitiFiltersSheetComponent } from '../graffiti-filters-sheet/graffiti-filters-sheet';
+import { activeFilterCount, FeedFilters } from '../../domain/models/feed-filters.model';
 import { environment } from 'src/environments/environment';
 import { LocationFailure } from '../../../shared/domain/geolocation.model';
 
@@ -43,8 +45,14 @@ export class GraffitiPage implements OnInit {
   /** The one visible name, from the environment (decision 9 of diseno-app-v1). */
   readonly appName = environment.appName;
   private categoryService = inject(CategoryService);
+  private modals = inject(ModalController);
 
   private content = viewChild(IonContent);
+
+  /** The number on the "Filtros" button: the sections offered that differ from their defaults. */
+  readonly filtersCount = computed(
+    () => activeFilterCount(this.feed.filters(), this.feed.position() !== null),
+  );
 
   /** Category id → name, from the catalogue. A card whose category is not here shows none. */
   private categoryNames = computed(
@@ -105,6 +113,17 @@ export class GraffitiPage implements OnInit {
     return LOCATION_MESSAGES[reason];
   }
 
-  /** The filters sheet opens here once it exists (tarea 5.1). Until then the button does nothing. */
-  onFilters(): void {}
+  /**
+   * Opens the filters sheet with what the list applies. Only "Aplicar" changes
+   * the list; any other way out leaves it as it was.
+   */
+  async onFilters(): Promise<void> {
+    const modal = await this.modals.create({
+      component: GraffitiFiltersSheetComponent,
+      componentProps: { initial: this.feed.filters(), hasPosition: this.feed.position() !== null },
+    });
+    await modal.present();
+    const { data, role } = await modal.onDidDismiss<FeedFilters>();
+    if (role === 'apply' && data) await this.feed.applyFilters(data);
+  }
 }

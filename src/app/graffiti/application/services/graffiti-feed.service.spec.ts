@@ -413,11 +413,56 @@ describe('GraffitiFeedService', () => {
 
       const pending = feed.applyFilters({ ...defaultFeedFilters(), radius: 250 });
       expect(feed.loading()).toBeTrue();
+      expect(feed.replacing()).toBeTrue();
       await pending;
+      expect(feed.replacing()).toBeFalse();
 
       expect(loadList.calls.at(-1)).toEqual({ ...SENT, sort: 'nearest' as const, radius: 250, page: 1, perPage: SIZE });
       expect(feed.items().map((g) => g.id)).toEqual(['n1']);
       expect(feed.loading()).toBeFalse();
+    });
+
+    it('shows the first artwork once the filters are applied, and not before', async () => {
+      loadList.answers = [page(first, 1, 1)];
+      await feed.loadFirst();
+      const before = feed.revision();
+      loadList.answers = [page(second, 1, 1)];
+
+      await feed.applyFilters({ ...defaultFeedFilters(), radius: 250 });
+
+      expect(feed.revision()).toBe(before + 1);
+    });
+
+    it('does not ask the list to start over when the filters could not be loaded', async () => {
+      loadList.answers = [page(first, 1, 1)];
+      await feed.loadFirst();
+      const before = feed.revision();
+      loadList.answers = [];
+
+      await feed.applyFilters({ ...defaultFeedFilters(), radius: 250 });
+
+      expect(feed.error()).toBe('No se pudieron cargar las obras.');
+      expect(feed.revision()).toBe(before);
+    });
+
+    it('drops a refresh answered after the filters were applied, and clears its own wait', async () => {
+      loadList.answers = [page(first, 1, 1)];
+      await feed.loadFirst();
+      let release!: (value: PaginatedResponse<Graffiti>) => void;
+      spyOn(loadList, 'execute').and.returnValues(
+        new Promise<PaginatedResponse<Graffiti>>((resolve) => (release = resolve)),
+        Promise.resolve(page([graffiti('n1')], 1, 1)),
+      );
+
+      const refreshing = feed.refresh();
+      await untilCalled(loadList.execute as jasmine.Spy);
+      await feed.applyFilters({ ...defaultFeedFilters(), radius: 250 });
+      release(page([graffiti('stale')], 1, 1));
+      await refreshing;
+
+      expect(feed.items().map((g) => g.id)).toEqual(['n1']);
+      expect(feed.refreshing()).toBeFalse();
+      expect(feed.refreshError()).toBeNull();
     });
 
     it('keeps the position read when the list opens for its later pages', async () => {

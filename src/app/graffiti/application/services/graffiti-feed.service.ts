@@ -31,6 +31,9 @@ export class GraffitiFeedService {
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
 
+  /** The first page of a list that starts over is on its way: the list on screen stays, under a progress mark. */
+  readonly replacing = signal(false);
+
   readonly refreshing = signal(false);
   readonly refreshError = signal<string | null>(null);
   /** Goes up each time a refresh replaces the list: whoever holds a position in it starts over. */
@@ -68,13 +71,18 @@ export class GraffitiFeedService {
     this.generation++;
     this.page = 0;
     this.lastPage = null;
+    this.nextPending = false;
     await this.loadPage(1, true);
   }
 
-  /** Applies the chosen filters: the list starts again from the first page. */
+  /**
+   * Applies the chosen filters: the list starts again from the first page, and
+   * shows the first artwork once it arrives.
+   */
   async applyFilters(filters: FeedFilters): Promise<void> {
     this.filters.set(filters);
     await this.loadFirst();
+    if (this.error() === null) this.revision.update((n) => n + 1);
   }
 
   /**
@@ -106,14 +114,21 @@ export class GraffitiFeedService {
   async refresh(): Promise<void> {
     if (this.refreshing()) return;
     this.generation++;
+    const generation = this.generation;
     this.nextPending = this.loading();
     this.loading.set(false);
+    this.replacing.set(false);
     this.refreshing.set(true);
     this.refreshError.set(null);
     try {
       // The position has its own wait (the device's); the 10 seconds cover the request only.
       await this.locate();
       const res = await withTimeout(this.requestPage(1), GraffitiFeedService.REFRESH_TIMEOUT_MS);
+      // Filters applied meanwhile start a list of their own: this answer is stale.
+      if (generation !== this.generation) {
+        this.refreshing.set(false);
+        return;
+      }
       this.items.set(res.data);
       this.page = 1;
       this.lastPage = res.meta.last_page;
@@ -122,8 +137,9 @@ export class GraffitiFeedService {
       this.revision.update((n) => n + 1);
       this.refreshing.set(false);
     } catch {
-      this.refreshError.set('No se pudo actualizar el feed.');
       this.refreshing.set(false);
+      if (generation !== this.generation) return;
+      this.refreshError.set('No se pudo actualizar el feed.');
       if (this.nextPending) void this.loadNext();
     }
   }
@@ -171,6 +187,7 @@ export class GraffitiFeedService {
   private async loadPage(page: number, locate: boolean): Promise<void> {
     const generation = this.generation;
     this.loading.set(true);
+    this.replacing.set(page === 1);
     this.error.set(null);
     try {
       if (locate) await this.locate();
@@ -182,7 +199,10 @@ export class GraffitiFeedService {
     } catch {
       if (generation === this.generation) this.error.set('No se pudieron cargar las obras.');
     } finally {
-      if (generation === this.generation) this.loading.set(false);
+      if (generation === this.generation) {
+        this.loading.set(false);
+        this.replacing.set(false);
+      }
     }
   }
 }
