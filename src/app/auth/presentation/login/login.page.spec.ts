@@ -156,4 +156,14 @@ describe('LoginPage — navegación', () => {
 
     expect(TestBed.inject(Router).url).toBe('/tabs/catalog');
   });
+
+  it('links to the privacy notice from the access page, without signing in', async () => {
+    const harness = await RouterTestingHarness.create('/auth/login');
+    const link = harness.routeNativeElement!.querySelector('.login__privacy') as HTMLElement;
+    expect(link.textContent?.trim()).toBe('Aviso de privacidad');
+    link.click();
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url.split('?')[0]).toBe('/tabs/profile/privacy');
+  });
 });

@@ -47,6 +47,8 @@
 
     <a class="login__link" routerLink="/auth/register">Crear cuenta</a>
 
+    <a class="login__link login__privacy" routerLink="/tabs/profile/privacy" [queryParams]="{ from: '/auth/login' }">Aviso de privacidad</a>
+
     <section class="server" aria-label="Servidor">
       <p class="server__active">
         Servidor: <code class="server__url">{{ server() }}</code>
