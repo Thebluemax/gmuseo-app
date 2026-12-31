@@ -55,7 +55,7 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
   distance (250 m, 500 m, 1 km or all, 1 km by default), category, artist
   (several values, plus "Sin identificar") and order (cercanía by default,
   más recientes, más antiguas). Without a position it offers category, artist
-  and order, with "Cercanía" disabled and a hint to turn on the location. The
+  and order, with "Por cercanía" disabled and a hint to turn on the location. The
   list shows no distances and is newest first, or in the order chosen
   ("Más antiguas"); the distance and order chosen come back with the position. "Aplicar" reloads the list from the first
   artwork; closing the sheet keeps the list as it was; "Limpiar" resets only

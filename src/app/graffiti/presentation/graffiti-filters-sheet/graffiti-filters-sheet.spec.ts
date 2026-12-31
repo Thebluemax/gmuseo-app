@@ -75,13 +75,13 @@ describe('GraffitiFiltersSheetComponent', () => {
 
     it('offers cercanía, más recientes and más antiguas, with cercanía chosen', () => {
       const labels = Array.from(radioGroup('Orden').querySelectorAll('ion-radio')).map((r) => r.textContent?.trim());
-      expect(labels).toEqual(['Cercanía', 'Más recientes', 'Más antiguas']);
+      expect(labels).toEqual(['Por cercanía', 'Más recientes', 'Más antiguas']);
       expect(radioGroup('Orden').value).toBe('nearest');
     });
 
     it('enables cercanía and does not show the note about the position', () => {
       const near = Array.from(el.querySelectorAll<HTMLIonRadioElement>('ion-radio'))
-        .find((r) => r.textContent?.trim() === 'Cercanía')!;
+        .find((r) => r.textContent?.trim() === 'Por cercanía')!;
       expect(near.disabled).toBeFalse();
       expect(el.querySelector('.filters-sheet__note')).toBeNull();
     });
@@ -157,10 +157,10 @@ describe('GraffitiFiltersSheetComponent', () => {
       expect(radioGroup('Distancia')).toBeNull();
     });
 
-    it('offers más recientes and más antiguas, and shows "Cercanía" disabled', () => {
+    it('offers más recientes and más antiguas, and shows "Por cercanía" disabled', () => {
       const labels = Array.from(radioGroup('Orden').querySelectorAll('ion-radio')).map((r) => r.textContent?.trim());
-      expect(labels).toEqual(['Cercanía', 'Más recientes', 'Más antiguas']);
-      expect(radioOption('Cercanía').disabled).toBeTrue();
+      expect(labels).toEqual(['Por cercanía', 'Más recientes', 'Más antiguas']);
+      expect(radioOption('Por cercanía').disabled).toBeTrue();
       expect(radioOption('Más recientes').disabled).toBeFalse();
       expect(radioOption('Más antiguas').disabled).toBeFalse();
     });
@@ -210,7 +210,7 @@ describe('GraffitiFiltersSheetComponent', () => {
 
     it('shows más recientes, since cercanía cannot be applied, and keeps cercanía disabled', () => {
       const near = Array.from(el.querySelectorAll<HTMLIonRadioElement>('ion-radio'))
-        .find((r) => r.textContent?.trim() === 'Cercanía')!;
+        .find((r) => r.textContent?.trim() === 'Por cercanía')!;
       expect(radioGroup('Orden').value).toBe('latest');
       expect(near.disabled).toBeTrue();
     });

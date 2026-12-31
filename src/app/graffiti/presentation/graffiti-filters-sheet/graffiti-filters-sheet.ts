@@ -20,7 +20,7 @@ const DISTANCE_OPTIONS: { value: string; label: string; metres: number | null }[
 ];
 
 const SORT_OPTIONS: { value: GraffitiSort; label: string }[] = [
-  { value: 'nearest', label: 'Cercanía' },
+  { value: 'nearest', label: 'Por cercanía' },
   { value: 'latest', label: 'Más recientes' },
   { value: 'oldest', label: 'Más antiguas' },
 ];
@@ -29,7 +29,7 @@ const SORT_OPTIONS: { value: GraffitiSort; label: string }[] = [
  * "Filtros" of the list, as a sheet. It works on a copy: "Aplicar" dismisses
  * with the copy and the list takes it; any other way out leaves the list as it
  * was. With a position it offers the four sections; without one distance is
- * left out, "Cercanía" is shown disabled, and the distance and order chosen
+ * left out, "Por cercanía" is shown disabled, and the distance and order chosen
  * stay as they are.
  */
 @Component({
