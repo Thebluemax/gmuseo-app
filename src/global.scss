@@ -40,3 +40,62 @@
 ion-item {
   --transition: none;
 }
+
+/*
+ * Shape of the controls, the same on every screen. Toolbar and `fill="clear"`
+ * buttons keep Ionic's own shape: they are links, not actions.
+ */
+ion-button:not([fill="clear"]) {
+  --border-radius: 12px;
+  box-sizing: border-box;
+  height: 48px;
+  min-height: 48px; // iOS sets 3.1em, which is 49.6px
+  font-weight: 600;
+}
+
+.md ion-button:not([fill="clear"]) {
+  --border-radius: 26px;
+}
+
+ion-button[size="small"]:not([fill="clear"]) {
+  height: 38px;
+  min-height: 38px;
+}
+
+ion-button[disabled] {
+  opacity: 0.4;
+}
+
+/* Fields: outline inputs and the `.gm-field` items of the forms. */
+ion-input {
+  font-size: 16px;
+}
+
+ion-input[fill="outline"] {
+  --border-radius: 12px;
+  --border-color: var(--gm-line);
+  --padding-top: 10px;
+  --padding-bottom: 10px;
+  // Android sets a 56px minimum in its own sheet, which beats a plain rule.
+  height: 46px !important;
+  min-height: 46px !important;
+}
+
+ion-item.gm-field {
+  --inner-border-width: 0;
+  --background: var(--ion-item-background);
+  min-height: 46px;
+  margin-bottom: 8px;
+  border: 1px solid var(--gm-line);
+  border-radius: 12px;
+}
+
+/* Titles: no forced capitals, one weight. */
+ion-title,
+h1,
+h2,
+h3 {
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  text-transform: none;
+}
