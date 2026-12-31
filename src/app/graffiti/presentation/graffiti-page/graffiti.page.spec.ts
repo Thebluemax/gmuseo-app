@@ -176,6 +176,65 @@ describe('GraffitiPage', () => {
     });
   });
 
+  describe('header', () => {
+    const header = () => el.querySelector('.feed-header') as HTMLElement;
+    const refreshButton = () => el.querySelector('.feed-header__refresh') as HTMLIonButtonElement;
+
+    it('shows the brand as plain text, with Filtros and the refresh button, over the list', async () => {
+      await render([artwork('g1'), artwork('g2')], 2);
+
+      expect(header().querySelector('.feed-header__brand')?.textContent).toBe('GMuseo');
+      expect(header().querySelector('.feed-header__brand')?.tagName).toBe('SPAN');
+      expect(header().textContent).toContain('Filtros');
+      expect(refreshButton()).not.toBeNull();
+      // Ionic moves the label onto the native button inside the component.
+      const inner = refreshButton().shadowRoot?.querySelector('button');
+      expect(inner?.getAttribute('aria-label')).toBe('Actualizar');
+    });
+
+    it('is there while loading, when empty and when the list fails', async () => {
+      await render([]);
+      expect(header()).not.toBeNull();
+      expect(refreshButton()).not.toBeNull();
+
+      execute.and.rejectWith(new Error('network'));
+      fixture.componentInstance.onRefresh();
+      await settle();
+      expect(el.querySelector('.feed-empty')).not.toBeNull();
+      expect(header()).not.toBeNull();
+
+      execute.and.returnValue(new Promise(() => {}));
+      fixture.componentInstance.onRefresh();
+      await fixture.whenStable();
+      expect(header()).not.toBeNull();
+    });
+
+    it('refreshes from any artwork, not only the first, and takes no second request', async () => {
+      await render([artwork('g1'), artwork('g2')], 2);
+      execute.calls.reset();
+      execute.and.returnValue(new Promise(() => {}));
+
+      refreshButton().click();
+      refreshButton().click();
+      await fixture.whenStable();
+
+      expect(execute).toHaveBeenCalledOnceWith(jasmine.objectContaining({ page: 1 }));
+      expect(refreshButton().disabled).toBeTrue();
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(2);
+    });
+
+    it('does nothing on Filtros until the sheet exists', async () => {
+      await render([artwork('g1')]);
+      execute.calls.reset();
+
+      Array.from(header().querySelectorAll('ion-button'))
+        .find((b) => b.textContent?.trim() === 'Filtros')!.click();
+      await settle();
+
+      expect(execute).not.toHaveBeenCalled();
+    });
+  });
+
   describe('the screen has no access, profile or add button', () => {
     beforeEach(async () => {
       await render([artwork('g1')]);
@@ -185,6 +244,8 @@ describe('GraffitiPage', () => {
       expect(el.querySelector('ion-fab')).toBeNull();
       expect(el.querySelector('[aria-label="Perfil"]')).toBeNull();
       expect(el.querySelector('[aria-label="Agregar graffiti"]')).toBeNull();
+      expect(el.querySelector('.feed-header ion-button[routerlink]')).toBeNull();
+      expect(el.querySelector('.feed-header ion-button[href]')).toBeNull();
     });
   });
 });

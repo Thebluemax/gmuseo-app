@@ -2,9 +2,11 @@ import {
   Component, computed, effect, inject, OnInit, untracked, viewChild,
 } from '@angular/core';
 import {
-  IonButton, IonContent, IonInfiniteScroll, IonInfiniteScrollContent, IonRefresher,
+  IonButton, IonContent, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonRefresher,
   IonRefresherContent, IonSpinner, InfiniteScrollCustomEvent, RefresherCustomEvent,
 } from '@ionic/angular/standalone';
+import { addIcons } from 'ionicons';
+import { refreshOutline } from 'ionicons/icons';
 import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
 import { CategoryService } from '../../../catalog/application/category.service';
 import { GraffitiFeedCardComponent } from '../components/graffiti-feed-card/graffiti-feed-card';
@@ -22,7 +24,7 @@ import { preloadImage } from '../components/graffiti-feed-card/preload-image';
   templateUrl: './graffiti.page.html',
   styleUrls: ['./graffiti.page.scss'],
   imports: [
-    IonButton, IonContent, IonInfiniteScroll, IonInfiniteScrollContent, IonRefresher,
+    IonButton, IonContent, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonRefresher,
     IonRefresherContent, IonSpinner,
     GraffitiFeedCardComponent,
   ],
@@ -39,6 +41,8 @@ export class GraffitiPage implements OnInit {
   );
 
   constructor() {
+    addIcons({ refreshOutline });
+
     // A replaced list (a refresh) starts at its first artwork, not where the person was.
     effect(() => {
       if (this.feed.revision() === 0) return;
@@ -80,4 +84,7 @@ export class GraffitiPage implements OnInit {
   onRetry(): void {
     void this.feed.retry();
   }
+
+  /** The filters sheet opens here once it exists (tarea 5.1). Until then the button does nothing. */
+  onFilters(): void {}
 }
