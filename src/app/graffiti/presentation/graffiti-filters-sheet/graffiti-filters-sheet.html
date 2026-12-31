@@ -21,9 +21,6 @@
         }
       </ion-radio-group>
     } @else {
-      <ion-note class="filters-sheet__note">
-        Sin posición: las obras salen de más recientes a más antiguas, sin distancias.
-      </ion-note>
     }
 
     <ion-list-header>
@@ -61,17 +58,19 @@
       <ion-note class="filters-sheet__note" role="alert">{{ message }}</ion-note>
     }
 
-    @if (hasPosition) {
-      <ion-list-header>
-        <ion-label>Orden</ion-label>
-      </ion-list-header>
-      <ion-radio-group aria-label="Orden" [value]="draft().sort" (ionChange)="setSort($event.detail.value)">
-        @for (option of sortOptions; track option.value) {
-          <ion-item>
-            <ion-radio labelPlacement="end" [value]="option.value">{{ option.label }}</ion-radio>
-          </ion-item>
-        }
-      </ion-radio-group>
+    <ion-list-header>
+      <ion-label>Orden</ion-label>
+    </ion-list-header>
+    <ion-radio-group aria-label="Orden" [value]="sortValue()" (ionChange)="setSort($event.detail.value)">
+      @for (option of sortOptions; track option.value) {
+        <ion-item>
+          <ion-radio labelPlacement="end" [value]="option.value"
+            [disabled]="option.value === 'nearest' && !hasPosition">{{ option.label }}</ion-radio>
+        </ion-item>
+      }
+    </ion-radio-group>
+    @if (!hasPosition) {
+      <ion-note class="filters-sheet__note">Activa la ubicación para ordenar por cercanía</ion-note>
     }
   </ion-list>
 </ion-content>

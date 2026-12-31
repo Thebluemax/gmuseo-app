@@ -8,7 +8,7 @@ import { CategoryService } from '../../../catalog/application/category.service';
 import { ArtistService } from '../../../artists/application/artist.service';
 import { GraffitiSort, UNIDENTIFIED_ARTIST } from '../../domain/models/graffiti-filters.model';
 import {
-  defaultFeedFilters, FeedFilters, resetOffered,
+  defaultFeedFilters, effectiveSort, FeedFilters, resetOffered,
 } from '../../domain/models/feed-filters.model';
 
 /** The distance choices; `metres` is what the list sends, `null` is "Todo". */
@@ -28,8 +28,9 @@ const SORT_OPTIONS: { value: GraffitiSort; label: string }[] = [
 /**
  * "Filtros" of the list, as a sheet. It works on a copy: "Aplicar" dismisses
  * with the copy and the list takes it; any other way out leaves the list as it
- * was. With a position it offers the four sections; without one only category
- * and artist, and the distance and order chosen stay as they are.
+ * was. With a position it offers the four sections; without one distance is
+ * left out, "Cercanía" is shown disabled, and the distance and order chosen
+ * stay as they are.
  */
 @Component({
   selector: 'gm-graffiti-filters-sheet',
@@ -56,6 +57,8 @@ export class GraffitiFiltersSheetComponent implements OnInit {
     const radius = this.draft().radius;
     return radius === null ? 'todo' : String(radius);
   });
+  /** The order shown: without a position nearest cannot be chosen, so the order the list applies is shown. */
+  readonly sortValue = computed(() => effectiveSort(this.draft().sort, this.hasPosition));
 
   private modal = inject(ModalController);
   private categoryService = inject(CategoryService);

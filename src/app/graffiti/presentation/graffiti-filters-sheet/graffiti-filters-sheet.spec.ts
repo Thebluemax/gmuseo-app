@@ -52,6 +52,9 @@ describe('GraffitiFiltersSheetComponent', () => {
   const checkbox = (label: string) => Array.from(el.querySelectorAll('ion-checkbox'))
     .find((c) => c.textContent?.trim() === label)!;
   const radioGroup = (label: string) => el.querySelector<HTMLIonRadioGroupElement>(`ion-radio-group[aria-label="${label}"]`)!;
+  /** Ionic keeps `value` as a property, not an attribute, so options are found by their text. */
+  const radioOption = (text: string) => Array.from(el.querySelectorAll<HTMLIonRadioElement>('ion-radio'))
+    .find((r) => r.textContent?.trim() === text)!;
 
   describe('with a position', () => {
     beforeEach(async () => {
@@ -74,6 +77,13 @@ describe('GraffitiFiltersSheetComponent', () => {
       const labels = Array.from(radioGroup('Orden').querySelectorAll('ion-radio')).map((r) => r.textContent?.trim());
       expect(labels).toEqual(['Cercanía', 'Más recientes', 'Más antiguas']);
       expect(radioGroup('Orden').value).toBe('nearest');
+    });
+
+    it('enables cercanía and does not show the note about the position', () => {
+      const near = Array.from(el.querySelectorAll<HTMLIonRadioElement>('ion-radio'))
+        .find((r) => r.textContent?.trim() === 'Cercanía')!;
+      expect(near.disabled).toBeFalse();
+      expect(el.querySelector('.filters-sheet__note')).toBeNull();
     });
 
     it('offers the categories and "Sin identificar" with every artist', () => {
@@ -142,13 +152,26 @@ describe('GraffitiFiltersSheetComponent', () => {
       await open({ category: [], artist: [], radius: 250, sort: 'oldest' }, false);
     });
 
-    it('offers only category and artist', () => {
-      expect(sectionTitles()).toEqual(['Categoría', 'Artista']);
-      expect(el.querySelector('ion-radio-group')).toBeNull();
+    it('offers category, artist and order, and no distance', () => {
+      expect(sectionTitles()).toEqual(['Categoría', 'Artista', 'Orden']);
+      expect(radioGroup('Distancia')).toBeNull();
     });
 
-    it('says the list is newest first and has no distances', () => {
-      expect(el.querySelector('.filters-sheet__note')?.textContent).toContain('más recientes');
+    it('offers más recientes and más antiguas, and shows "Cercanía" disabled', () => {
+      const labels = Array.from(radioGroup('Orden').querySelectorAll('ion-radio')).map((r) => r.textContent?.trim());
+      expect(labels).toEqual(['Cercanía', 'Más recientes', 'Más antiguas']);
+      expect(radioOption('Cercanía').disabled).toBeTrue();
+      expect(radioOption('Más recientes').disabled).toBeFalse();
+      expect(radioOption('Más antiguas').disabled).toBeFalse();
+    });
+
+    it('says how to get nearest order', () => {
+      expect(el.querySelector('.filters-sheet__note')?.textContent?.trim())
+        .toBe('Activa la ubicación para ordenar por cercanía');
+    });
+
+    it('shows the order chosen, such as más antiguas', () => {
+      expect(radioGroup('Orden').value).toBe('oldest');
     });
 
     it('keeps the distance and the order chosen, and clears only category and artist', () => {
@@ -157,10 +180,10 @@ describe('GraffitiFiltersSheetComponent', () => {
 
       button('Limpiar').click();
 
-      expect(comp.draft()).toEqual({ category: [], artist: [], radius: 250, sort: 'oldest' });
+      expect(comp.draft()).toEqual({ category: [], artist: [], radius: 250, sort: 'latest' });
     });
 
-    it('applies the kept distance and order with the category and artist chosen', () => {
+    it('applies the distance and order kept, with the category and artist chosen', () => {
       checkbox('Figurativo').dispatchEvent(new CustomEvent('ionChange', { detail: { checked: true } }));
 
       button('Aplicar').click();
@@ -169,6 +192,33 @@ describe('GraffitiFiltersSheetComponent', () => {
         { category: [CATEGORY.id], artist: [], radius: 250, sort: 'oldest' },
         'apply',
       );
+    });
+
+    it('lets the person choose más recientes and más antiguas', () => {
+      const comp = fixture.componentInstance;
+      comp.setSort('latest');
+      expect(comp.draft().sort).toBe('latest');
+      comp.setSort('oldest');
+      expect(comp.draft().sort).toBe('oldest');
+    });
+  });
+
+  describe('without a position and with cercanía chosen', () => {
+    beforeEach(async () => {
+      await open(defaultFeedFilters(), false);
+    });
+
+    it('shows más recientes, since cercanía cannot be applied, and keeps cercanía disabled', () => {
+      const near = Array.from(el.querySelectorAll<HTMLIonRadioElement>('ion-radio'))
+        .find((r) => r.textContent?.trim() === 'Cercanía')!;
+      expect(radioGroup('Orden').value).toBe('latest');
+      expect(near.disabled).toBeTrue();
+    });
+
+    it('applies the defaults, which the button does not count', () => {
+      button('Aplicar').click();
+
+      expect(dismiss).toHaveBeenCalledOnceWith(defaultFeedFilters(), 'apply');
     });
   });
 

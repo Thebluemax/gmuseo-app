@@ -376,7 +376,7 @@ describe('GraffitiPage', () => {
       expect(filtersText()).toBe('Filtros (2)');
     });
 
-    it('counts without distance and order while there is no position', async () => {
+    it('counts the order chosen, but not the distance, while there is no position', async () => {
       await render([artwork('g1')], 1, fakeDevice(() => Promise.reject(new LocationError('permission_denied'))));
       const feed = TestBed.inject(GraffitiFeedService);
       execute.and.resolveTo(listing([artwork('g1')]));
@@ -384,7 +384,7 @@ describe('GraffitiPage', () => {
       await feed.applyFilters({ ...defaultFeedFilters(), radius: 250, sort: 'oldest' });
       await settle();
 
-      expect(filtersText()).toBe('Filtros');
+      expect(filtersText()).toBe('Filtros (1)');
     });
   });
 
@@ -414,7 +414,7 @@ describe('GraffitiPage', () => {
   describe('without a position', () => {
     const notice = () => el.querySelector('.feed-location') as HTMLElement | null;
 
-    it('says why there is no position, and that the list shows the newest, without distance', async () => {
+    it('says why there is no position, and that the list shows its artworks without distance', async () => {
       await render([artwork('g1')], 1, fakeDevice(() => Promise.reject(new LocationError('permission_denied'))));
 
       expect(notice()).not.toBeNull();

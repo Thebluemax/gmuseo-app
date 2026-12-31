@@ -516,7 +516,7 @@ describe('GraffitiFeedService', () => {
       expect(geolocation.calls).toBe(1);
     });
 
-    it('lists the chosen category and artist newest first, with no distance', async () => {
+    it('lists the chosen category and artist in the order chosen, with no distance', async () => {
       geolocation.answer = new LocationError('permission_denied');
       loadList.answers = [page(first, 1, 1)];
 
@@ -525,11 +525,36 @@ describe('GraffitiFeedService', () => {
       });
 
       expect(loadList.calls).toEqual([{
-        category: [CATEGORY_A], artist: [ARTIST], ...NO_POSITION, page: 1, perPage: SIZE,
+        category: [CATEGORY_A], artist: [ARTIST], sort: 'oldest' as const, page: 1, perPage: SIZE,
       }]);
       expect(feed.position()).toBeNull();
       expect(feed.applied().radius).toBeNull();
+      expect(feed.applied().sort).toBe('oldest');
+    });
+
+    it('lists newest first when the order chosen is nearest, which needs a position', async () => {
+      geolocation.answer = new LocationError('permission_denied');
+      loadList.answers = [page(first, 1, 1)];
+
+      await feed.applyFilters(defaultFeedFilters());
+
+      expect(loadList.calls[0]).toEqual({ ...NO_POSITION, page: 1, perPage: SIZE });
       expect(feed.applied().sort).toBe('latest');
+      expect(feed.filters().sort).toBe('nearest');
+    });
+
+    it('keeps the order chosen without a position and sends it again with the position', async () => {
+      geolocation.answer = new LocationError('permission_denied');
+      loadList.answers = [page(first, 1, 2)];
+      await feed.applyFilters({ ...defaultFeedFilters(), sort: 'oldest' as const });
+      expect(loadList.calls[0]).toEqual({ sort: 'oldest' as const, page: 1, perPage: SIZE });
+
+      geolocation.answer = DEVICE;
+      loadList.answers = [page(second, 1, 1)];
+      await feed.refresh();
+
+      expect(loadList.calls.at(-1)).toEqual({ ...SENT, sort: 'oldest' as const, radius: 1000, page: 1, perPage: SIZE });
+      expect(feed.applied().sort).toBe('oldest');
     });
 
     it('keeps the chosen distance and order while it is not applied', async () => {

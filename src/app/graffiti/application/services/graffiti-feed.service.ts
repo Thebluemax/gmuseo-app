@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Graffiti } from '../../domain/models/graffiti.model';
 import { GraffitiFilters } from '../../domain/models/graffiti-filters.model';
-import { defaultFeedFilters, FeedFilters } from '../../domain/models/feed-filters.model';
+import { defaultFeedFilters, effectiveSort, FeedFilters } from '../../domain/models/feed-filters.model';
 import { LoadGraffitiListUseCase } from '../usecases/load-graffiti-list.usecase';
 import { GeolocationPort } from '../../../shared/domain/ports/geolocation.port';
 import { Coordinates, LocationError, LocationFailure } from '../../../shared/domain/geolocation.model';
@@ -16,8 +16,9 @@ import { Coordinates, LocationError, LocationFailure } from '../../../shared/dom
  * The position is read when a list starts (opening it, applying filters,
  * refreshing) and then reused by every page of that list, so the pages never
  * come from two different points. Without a position the list is still shown,
- * unrestricted by distance and newest first; the choices the person made stay
- * in `filters` and apply again once a position comes back.
+ * unrestricted by distance, in the order chosen (nearest falls back to newest
+ * first); the choices the person made stay in `filters` and apply again once a
+ * position comes back.
  */
 @Injectable({ providedIn: 'root' })
 export class GraffitiFeedService {
@@ -47,13 +48,13 @@ export class GraffitiFeedService {
   readonly locationFailure = signal<LocationFailure | null>(null);
 
   /**
-   * What the list actually applies. Without a position: no distance, and the
-   * newest first whatever order was chosen.
+   * What the list actually applies. Without a position: no distance, and nearest
+   * becomes newest first; a chosen "Más antiguas" still applies.
    */
   readonly applied = computed<FeedFilters>(() => {
     const chosen = this.filters();
     if (this.position() !== null) return chosen;
-    return { ...chosen, radius: null, sort: 'latest' };
+    return { ...chosen, radius: null, sort: effectiveSort(chosen.sort, false) };
   });
 
   private page = 0;

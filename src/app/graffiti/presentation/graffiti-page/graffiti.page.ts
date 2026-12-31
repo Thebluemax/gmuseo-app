@@ -20,9 +20,9 @@ import { LocationFailure } from '../../../shared/domain/geolocation.model';
 
 /** What the person reads when the list has no position, by the reason it has none. */
 const LOCATION_MESSAGES: Record<LocationFailure, string> = {
-  permission_denied: 'No tenemos permiso de ubicación. Mostramos las obras más recientes, sin distancias.',
-  unavailable: 'No podemos saber dónde estás. Mostramos las obras más recientes, sin distancias.',
-  timeout: 'No llegó tu posición a tiempo. Mostramos las obras más recientes, sin distancias.',
+  permission_denied: 'No tenemos permiso de ubicación. Mostramos las obras sin distancias.',
+  unavailable: 'No podemos saber dónde estás. Mostramos las obras sin distancias.',
+  timeout: 'No llegó tu posición a tiempo. Mostramos las obras sin distancias.',
 };
 import { preloadImage } from '../components/graffiti-feed-card/preload-image';
 
