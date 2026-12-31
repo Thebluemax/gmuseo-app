@@ -9,6 +9,14 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
 ## [Unreleased]
 
 ### Changed
+- **Visual base** (`diseno-app-v1`): monochrome palette of the approved prototype,
+  light and dark by the system setting. Buttons, fields and titles share one
+  shape. Headers no longer use blue. "Cerrar sesión" is a secondary button.
+- **Tabs at the bottom**: Explorar, Subir and Perfil. Without a session, Subir and
+  Perfil open the sign-in page, which has "Volver" to Explorar and a link to the
+  privacy notice.
+- **Visible name is "GMuseo"** everywhere: launcher icon, home, registration,
+  messages and web title. The app id does not change.
 - **Up to 6 photos of 4 MB each** (`subida-fotos-reducidas`). Photos are reduced
   to a 2048 px long side. One that cannot be reduced, or is still too big, is
   not sent, and the form asks for another.
@@ -17,6 +25,10 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
   confirmed; it no longer needs the GPS.
 - **Observed state**, optional, with five new values, offered once the server
   announces `alta-v1`.
+
+### Removed
+- The profile and sign-in button, the add button and the sign-in window on the
+  home screen. The tabs replace them.
 
 ### Added
 - **Declaration of rights**: publishing needs the person to tick that the photos

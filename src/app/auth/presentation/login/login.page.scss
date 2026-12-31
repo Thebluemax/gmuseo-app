@@ -1,5 +1,5 @@
 .login {
-  --background: var(--ion-background-color, #fff);
+  --background: var(--ion-background-color);
 
   &__box {
     display: flex;
@@ -28,7 +28,7 @@
 
   &__link {
     text-align: center;
-    color: var(--ion-color-medium, #888);
+    color: var(--ion-color-medium);
     font-size: 0.9rem;
     text-decoration: none;
   }
@@ -42,23 +42,23 @@
   gap: 10px;
   margin-top: 18px;
   padding-top: 14px;
-  border-top: 1px solid var(--ion-color-light-shade, #e0e0e0);
+  border-top: 1px solid var(--gm-line);
 
   &__active {
     margin: 0;
     text-align: center;
-    color: var(--ion-color-medium, #888);
+    color: var(--ion-color-medium);
     font-size: 0.8rem;
     overflow-wrap: anywhere;
   }
 
   &__url {
-    color: var(--ion-color-dark, #222);
+    color: var(--ion-text-color);
   }
 
   &__warning {
     display: block;
-    color: var(--ion-color-warning-shade, #b8860b);
+    color: var(--ion-color-warning);
   }
 
   &__toggle {
@@ -77,7 +77,7 @@
 
   &__hint {
     margin: 0;
-    color: var(--ion-color-medium, #888);
+    color: var(--ion-color-medium);
     font-size: 0.75rem;
     line-height: 1.4;
   }

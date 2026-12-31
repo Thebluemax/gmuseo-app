@@ -15,7 +15,7 @@
  */
 export const environment = {
   production: true,
-  appName: "Gmuseo",
+  appName: "GMuseo",
   apiUrl: "https://gmuseo.maximilianofernandez.net/api",
   tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
 };

@@ -1,14 +1,6 @@
 import { Component, inject, OnInit } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import {
-  IonButton, IonIcon, IonContent, IonSpinner, IonFab, IonFabButton,
-  ModalController,
-} from '@ionic/angular/standalone';
-import { addIcons } from 'ionicons';
-import { personCircleOutline, logInOutline, addOutline } from 'ionicons/icons';
+import { IonButton, IonContent, IonSpinner } from '@ionic/angular/standalone';
 import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
-import { AuthService } from '../../../auth/application/auth.service';
-import { LoginModalComponent } from '../../../auth/presentation/login-modal/login-modal.component';
 import { GraffitiReelsComponent } from '../components/graffiti-reels/graffiti-reels';
 import { environment } from 'src/environments/environment';
 
@@ -17,21 +9,14 @@ import { environment } from 'src/environments/environment';
   templateUrl: './graffiti.page.html',
   styleUrls: ['./graffiti.page.scss'],
   imports: [
-    IonButton, IonIcon, IonContent, IonSpinner, IonFab, IonFabButton,
-    RouterLink,
+    IonButton, IonContent, IonSpinner,
     GraffitiReelsComponent,
   ],
 })
 export class GraffitiPage implements OnInit {
-  private modalCtrl = inject(ModalController);
-  readonly authService = inject(AuthService);
   readonly feed = inject(GraffitiFeedService);
 
   readonly appName = environment.appName;
-
-  constructor() {
-    addIcons({ personCircleOutline, logInOutline, addOutline });
-  }
 
   ngOnInit(): void {
     void this.feed.loadFirst();
@@ -51,17 +36,5 @@ export class GraffitiPage implements OnInit {
 
   onRefresh(): void {
     void this.feed.refresh();
-  }
-
-  async onAppNameClick(): Promise<void> {
-    if (this.authService.isAuthenticated()) {
-      return;
-    }
-    const modal = await this.modalCtrl.create({
-      component: LoginModalComponent,
-      cssClass: 'login-modal-overlay',
-      backdropDismiss: true,
-    });
-    await modal.present();
   }
 }

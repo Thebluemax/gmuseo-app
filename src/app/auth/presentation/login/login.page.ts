@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
-  IonContent, IonInput, IonButton, IonText, IonSpinner,
+  IonButton, IonButtons, IonContent, IonHeader, IonInput, IonSpinner, IonText, IonToolbar,
 } from '@ionic/angular/standalone';
 import { AuthService } from '../../application/auth.service';
 import { ChangeServerUseCase } from '../../application/change-server.use-case';
@@ -17,7 +17,7 @@ import { firstError } from '../validation-errors';
   styleUrls: ['./login.page.scss'],
   standalone: true,
   imports: [
-    IonContent, IonInput, IonButton, IonText, IonSpinner,
+    IonButton, IonButtons, IonContent, IonHeader, IonInput, IonSpinner, IonText, IonToolbar,
     FormsModule, RouterLink,
   ],
 })

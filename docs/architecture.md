@@ -58,6 +58,10 @@ Application is routed in `src/app/app.routes.ts`. All routes lazy-load a standal
 /**                      → redirect to /tabs/catalog
 ```
 
+**Tabs:** `TabsPage` (`src/app/shell/tabs.page.html`) is the tab bar: Explorar (`catalog`), Subir (`submit`) and Perfil (`profile`), in that order. A tab's `tab` attribute is its child route, not the full path. Without a session, Subir and Perfil go to `/auth/login` through `authGuard`. The access page has a "Volver" control to Explorar and a link to the privacy notice (`/tabs/profile/privacy?from=/auth/login`); the notice uses `from` as its back target, because the access page lives in another outlet.
+
+**Theme:** the palette lives in `src/theme/variables.scss`: light on `:root`, dark in one `prefers-color-scheme` block, with `light` the same in both. `src/global.scss` holds the shape of the controls (buttons, fields, titles). Ionic's `core.css` sets its own palette on `:root`, so `angular.json` lists `global.scss` before `variables.scss`; reversing them silently brings back Ionic's blue.
+
 **Legacy:** `dashboard/`, `folder/`, `login/` still compile but are not routed. They are superseded by the tab shell and `auth/presentation/`.
 
 ## Authentication

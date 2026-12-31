@@ -1,6 +1,7 @@
+import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideZonelessChangeDetection } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 
 import { LoginPage } from './login.page';
 import { AuthService } from '../../application/auth.service';
@@ -125,5 +126,44 @@ describe('LoginPage — server', () => {
     await fixture.whenStable();
 
     expect(changeServer.received).toEqual([config.defaultApiUrl]);
+  });
+});
+
+@Component({ template: '', standalone: true })
+class StubPage {}
+
+describe('LoginPage — navegación', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([
+          { path: 'auth/login', component: LoginPage },
+          { path: 'tabs/catalog', component: StubPage },
+          { path: 'tabs/profile/privacy', component: StubPage },
+        ]),
+        { provide: ServerUrlStore, useValue: new StubStore() },
+        { provide: ChangeServerUseCase, useValue: new StubChangeServer() },
+        { provide: AuthService, useValue: { login: jasmine.createSpy('login') } },
+      ],
+    });
+  });
+
+  it('"Volver" goes back to Explorar without signing in', async () => {
+    const harness = await RouterTestingHarness.create('/auth/login');
+    (harness.routeNativeElement!.querySelector('.login__back') as HTMLElement).click();
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/tabs/catalog');
+  });
+
+  it('links to the privacy notice from the access page, without signing in', async () => {
+    const harness = await RouterTestingHarness.create('/auth/login');
+    const link = harness.routeNativeElement!.querySelector('.login__privacy') as HTMLElement;
+    expect(link.textContent?.trim()).toBe('Aviso de privacidad');
+    link.click();
+    await harness.fixture.whenStable();
+
+    expect(TestBed.inject(Router).url.split('?')[0]).toBe('/tabs/profile/privacy');
   });
 });

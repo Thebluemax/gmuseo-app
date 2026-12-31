@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { provideIonicAngular } from '@ionic/angular/standalone';
 
 import { PrivacyPage } from './privacy.page';
@@ -22,6 +22,28 @@ describe('PrivacyPage', () => {
 
     const notice = (fixture.nativeElement as HTMLElement).querySelector('.gm-privacy-notice');
     expect(notice?.textContent?.trim()).toBe(NOTICE);
+  });
+
+  it('goes back to the access page when it was opened from there, and to Explorar otherwise', async () => {
+    const backTo = async (from: string | null): Promise<string> => {
+      const params = from === null ? {} : { from };
+      await TestBed.configureTestingModule({
+        imports: [PrivacyPage],
+        providers: [
+          provideZonelessChangeDetection(),
+          provideRouter([]),
+          provideIonicAngular(),
+          { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(params) } } },
+        ],
+      }).compileComponents();
+      const page = TestBed.createComponent(PrivacyPage).componentInstance;
+      TestBed.resetTestingModule();
+      return page.backTo;
+    };
+
+    expect(await backTo('/auth/login')).toBe('/auth/login');
+    expect(await backTo(null)).toBe('/tabs/catalog');
+    expect(await backTo('https://otro.ejemplo')).toBe('/tabs/catalog');
   });
 
   it('has a route in the stack of each page that links to it', () => {

@@ -11,23 +11,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-
-  ion-button {
-    position: absolute;
-    right: 0;
-    --color: #fff;
-  }
 }
 
 .reels-top__brand {
-  background: none;
-  border: 0;
   padding: 8px;
   color: #fff;
   font-size: 1.1rem;
   font-weight: 700;
   letter-spacing: 0.5px;
-  cursor: pointer;
 }
 
 .reels-center {
