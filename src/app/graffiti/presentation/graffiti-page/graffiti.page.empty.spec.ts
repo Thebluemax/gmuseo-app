@@ -11,6 +11,7 @@ import { Graffiti } from '../../domain/models/graffiti.model';
 describe('GraffitiPage empty feed', () => {
   const artwork: Graffiti = {
     id: 'g1', category: 'c', artist: null, latitude: 0, longitude: 0, createdAt: null,
+    author: null, distance: null,
     vote: 0, active: true, cover: '', photos: [], photosCount: 0,
   };
   const listing = (data: Graffiti[]) => ({ data, meta: { last_page: 1 } });

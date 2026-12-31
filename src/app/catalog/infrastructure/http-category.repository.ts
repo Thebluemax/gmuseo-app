@@ -30,7 +30,7 @@ export class HttpCategoryRepository extends CategoryRepository {
   }
 
   async getCoverImage(categoryId: string): Promise<string | null> {
-    const page = await this.graffitis.getList({ category: categoryId, perPage: 1 });
+    const page = await this.graffitis.getList({ category: [categoryId], perPage: 1 });
 
     const graffiti = page.data[0];
 

@@ -29,6 +29,8 @@ function graffiti(id: string): Graffiti {
     latitude: 0,
     longitude: 0,
     createdAt: null,
+    author: null,
+    distance: null,
     vote: 0,
     active: true,
     cover: '',
@@ -110,7 +112,7 @@ describe('ArtistCollectionPage', () => {
   it('asks the API for that artist only', async () => {
     await render();
 
-    expect(graffitis.lastFilters?.artist).toBe(ARTIST_ID);
+    expect(graffitis.lastFilters?.artist).toEqual([ARTIST_ID]);
   });
 
   it('shows the artist name and their work', async () => {

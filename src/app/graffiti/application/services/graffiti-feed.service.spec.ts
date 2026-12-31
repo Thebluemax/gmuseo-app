@@ -14,6 +14,8 @@ function graffiti(id: string): Graffiti {
     latitude: 0,
     longitude: 0,
     createdAt: null,
+    author: null,
+    distance: null,
     vote: 0,
     active: true,
     cover: '',

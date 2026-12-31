@@ -1,5 +1,5 @@
 import {
-  Graffiti, GraffitiDetail, GraffitiPhoto, GraffitiSighting, PhotoFiles, SightingPhoto,
+  Graffiti, GraffitiBase, GraffitiDetail, GraffitiPhoto, GraffitiSighting, PhotoFiles, SightingPhoto,
 } from '../../domain/models/graffiti.model';
 import { ArtistRef } from '../../../artists/domain/artist.model';
 
@@ -14,6 +14,8 @@ export interface GraffitiPhotoDto {
   id: string;
   files: PhotoFilesDto;
   created_at: string;
+  /** The observed state of the photo's sighting, or `null` when none was declared. */
+  state: string | null;
 }
 
 export interface SightingPhotoDto extends GraffitiPhotoDto {
@@ -35,14 +37,15 @@ export interface ArtistRefDto {
   name: string;
 }
 
-/** An element of GET /graffitis. */
-export interface GraffitiDto {
+/** The fields every graffiti carries, on the listing and on its own. */
+interface GraffitiBaseDto {
   id: string;
   category: string;
   artist: ArtistRefDto | null;
   latitude: number;
   longitude: number;
   created_at: string | null;
+  author: string | null;
   vote: number;
   active: boolean;
   cover: string;
@@ -50,8 +53,14 @@ export interface GraffitiDto {
   photos_count: number;
 }
 
-/** The body of GET /graffitis/{id}: the listing element plus its sightings. */
-export interface GraffitiDetailDto extends GraffitiDto {
+/** An element of GET /graffitis. */
+export interface GraffitiDto extends GraffitiBaseDto {
+  /** Whole metres from the reference position, or `null`. */
+  distance: number | null;
+}
+
+/** The body of GET /graffitis/{id}: the common fields plus its sightings. No `distance`. */
+export interface GraffitiDetailDto extends GraffitiBaseDto {
   sightings: GraffitiSightingDto[];
 }
 
@@ -64,6 +73,20 @@ export interface GraffitiDetailDto extends GraffitiDto {
  */
 export function toGraffiti(dto: GraffitiDto): Graffiti {
   return {
+    ...toGraffitiBase(dto),
+    distance: dto.distance ?? null,
+  };
+}
+
+export function toGraffitiDetail(dto: GraffitiDetailDto): GraffitiDetail {
+  return {
+    ...toGraffitiBase(dto),
+    sightings: (dto.sightings ?? []).map(toSighting),
+  };
+}
+
+function toGraffitiBase(dto: GraffitiBaseDto): GraffitiBase {
+  return {
     id: dto.id,
     category: dto.category,
     artist: toArtistRef(dto.artist),
@@ -72,18 +95,12 @@ export function toGraffiti(dto: GraffitiDto): Graffiti {
     // Absent and null both mean "no date recorded": one value for the screen
     // to branch on, never undefined or an empty string.
     createdAt: dto.created_at ?? null,
+    author: dto.author ?? null,
     vote: dto.vote,
     active: dto.active,
     cover: dto.cover,
     photos: (dto.photos ?? []).map(toPhoto),
     photosCount: dto.photos_count,
-  };
-}
-
-export function toGraffitiDetail(dto: GraffitiDetailDto): GraffitiDetail {
-  return {
-    ...toGraffiti(dto),
-    sightings: (dto.sightings ?? []).map(toSighting),
   };
 }
 
@@ -114,6 +131,7 @@ function toPhoto(dto: GraffitiPhotoDto): GraffitiPhoto {
     id: dto.id,
     files: toFiles(dto.files),
     createdAt: dto.created_at,
+    state: dto.state ?? null,
   };
 }
 

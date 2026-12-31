@@ -106,7 +106,7 @@ describe('CategoryMainComponent', () => {
     await component.ngOnInit();
     await fixture.whenStable();
 
-    expect(graffitis.lastFilters).toEqual({ category: CATEGORY.id });
+    expect(graffitis.lastFilters).toEqual({ category: [CATEGORY.id] });
     expect(component.graffitis().length).toBe(GRAFFITIS.length);
   });
 

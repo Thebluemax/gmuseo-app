@@ -12,6 +12,7 @@ function photo(id: string, stem: string): GraffitiPhotoDto {
       thumb: `/gmuseo/graffitis/${stem}_150.jpg`,
     },
     created_at: '2026-05-17T07:03:35.000000Z',
+    state: 'original',
   };
 }
 
@@ -24,6 +25,7 @@ function dto(overrides: Partial<GraffitiDto> = {}): GraffitiDto {
     latitude: -5.625272,
     longitude: 65.357251,
     created_at: '2026-05-17T07:03:35.000000Z',
+    author: 'artur_alias',
     vote: 1,
     active: true,
     cover: '/gmuseo/graffitis/cover_700.jpg',
@@ -32,6 +34,7 @@ function dto(overrides: Partial<GraffitiDto> = {}): GraffitiDto {
       photo('a20c46cf-9671-4025-82f4-80e63c4accc9', 'older'),
     ],
     photos_count: 2,
+    distance: 400,
     ...overrides,
   };
 }
@@ -87,9 +90,11 @@ describe('toGraffiti', () => {
     expect(Object.keys(graffiti).sort()).toEqual([
       'active',
       'artist',
+      'author',
       'category',
       'cover',
       'createdAt',
+      'distance',
       'id',
       'latitude',
       'longitude',
@@ -186,7 +191,7 @@ describe('toGraffiti', () => {
 
       const { photos } = toGraffiti(rogue as GraffitiDto);
 
-      expect(Object.keys(photos[0]).sort()).toEqual(['createdAt', 'files', 'id']);
+      expect(Object.keys(photos[0]).sort()).toEqual(['createdAt', 'files', 'id', 'state']);
     });
   });
 
@@ -296,5 +301,43 @@ describe('toGraffitiDetail', () => {
 
   it('survives a graffiti with no sightings', () => {
     expect(toGraffitiDetail(detailDto({ sightings: [] })).sightings).toEqual([]);
+  });
+
+  it('carries the author and the photo states, and has no distance', () => {
+    const detail = toGraffitiDetail(detailDto());
+
+    expect(detail.author).toBe('artur_alias');
+    expect(detail.photos[0].state).toBe('original');
+    expect('distance' in detail).toBe(false);
+  });
+});
+
+describe('listing author, distance and photo state', () => {
+  it('maps the author alias, or null when there is none', () => {
+    expect(toGraffiti(dto()).author).toBe('artur_alias');
+    expect(toGraffiti(dto({ author: null })).author).toBe(null);
+  });
+
+  it('maps distance in whole metres, or null without a position', () => {
+    expect(toGraffiti(dto({ distance: 400 })).distance).toBe(400);
+    expect(toGraffiti(dto({ distance: null })).distance).toBe(null);
+  });
+
+  it('maps every observed state the API can announce, and null', () => {
+    const states = ['original', 'retouched', 'partially_covered', 'covered', 'restored', null];
+
+    for (const state of states) {
+      const first = toGraffiti(dto({ photos: [{ ...photo('p', 'x'), state }] })).photos[0];
+
+      expect(first.state).toBe(state);
+    }
+  });
+
+  it('treats a photo without a state field as no declared state', () => {
+    const bare: Partial<GraffitiPhotoDto> = photo('p', 'x');
+    delete bare.state;
+    const first = toGraffiti(dto({ photos: [bare as GraffitiPhotoDto] })).photos[0];
+
+    expect(first.state).toBe(null);
   });
 });

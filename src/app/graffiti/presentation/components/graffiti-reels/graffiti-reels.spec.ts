@@ -14,6 +14,7 @@ function photo(n: number): GraffitiPhoto {
       thumb: `http://media.test/p${n}_150.jpg`,
     },
     createdAt: '2026-05-17T07:03:35.000000Z',
+    state: 'original',
   };
 }
 
@@ -27,6 +28,8 @@ function graffiti(overrides: Partial<Graffiti> = {}): Graffiti {
     latitude: -5.6,
     longitude: 65.3,
     createdAt: '2026-05-17T07:03:35.000000Z',
+    author: null,
+    distance: null,
     vote: 1,
     active: true,
     cover: '',
@@ -330,6 +333,7 @@ describe('GraffitiReelsComponent', () => {
           id: `photo-${n}`,
           files: { lg: `lg-${n}.jpg`, md: `md-${n}.jpg`, sm: `sm-${n}.jpg`, thumb: `thumb-${n}.jpg` },
           createdAt: '2026-05-17T07:03:35.000000Z',
+          state: null,
         };
         return graffiti({ id: `g-${n}`, photos: [only], photosCount: 1 });
       });
