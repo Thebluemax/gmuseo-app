@@ -1,5 +1,5 @@
 <ion-header>
-  <ion-toolbar color="primary">
+  <ion-toolbar>
     <ion-buttons slot="start">
       <ion-back-button defaultHref="/auth/login"></ion-back-button>
     </ion-buttons>
@@ -19,42 +19,42 @@
         </ion-text>
       }
 
-      <ion-item [class.ion-invalid]="fieldError('name')" lines="full">
+      <ion-item class="gm-field" lines="none" [class.ion-invalid]="fieldError('name')">
         <ion-input label="Nombre" labelPlacement="floating" [(ngModel)]="name" autocomplete="given-name"></ion-input>
       </ion-item>
       @if (fieldError('name')) {
         <ion-note color="danger" class="field-error">{{ fieldError('name') }}</ion-note>
       }
 
-      <ion-item lines="full">
+      <ion-item class="gm-field" lines="none">
         <ion-input label="Apellido (opcional)" labelPlacement="floating" [(ngModel)]="lastname" autocomplete="family-name"></ion-input>
       </ion-item>
       @if (fieldError('lastname')) {
         <ion-note color="danger" class="field-error">{{ fieldError('lastname') }}</ion-note>
       }
 
-      <ion-item lines="full">
+      <ion-item class="gm-field" lines="none">
         <ion-input type="email" label="Email" labelPlacement="floating" [(ngModel)]="email" autocomplete="email"></ion-input>
       </ion-item>
       @if (fieldError('email')) {
         <ion-note color="danger" class="field-error">{{ fieldError('email') }}</ion-note>
       }
 
-      <ion-item lines="full">
+      <ion-item class="gm-field" lines="none">
         <ion-input label="Usuario" labelPlacement="floating" [(ngModel)]="username" autocomplete="username"></ion-input>
       </ion-item>
       @if (fieldError('username')) {
         <ion-note color="danger" class="field-error">{{ fieldError('username') }}</ion-note>
       }
 
-      <ion-item lines="full">
+      <ion-item class="gm-field" lines="none">
         <ion-input type="password" label="Contraseña" labelPlacement="floating" [(ngModel)]="password" autocomplete="new-password"></ion-input>
       </ion-item>
       @if (fieldError('password')) {
         <ion-note color="danger" class="field-error">{{ fieldError('password') }}</ion-note>
       }
 
-      <ion-item lines="full">
+      <ion-item class="gm-field" lines="none">
         <ion-input type="password" label="Repetir contraseña" labelPlacement="floating" [(ngModel)]="passwordConfirmation" autocomplete="new-password"></ion-input>
       </ion-item>
 
