@@ -422,7 +422,7 @@ describe('GraffitiFeedService', () => {
       expect(feed.loading()).toBeFalse();
     });
 
-    it('keeps the artworks when a first page fails without "Aplicar" (Limpiar, Ampliar)', async () => {
+    it('keeps the artworks when "Ampliar" fails on the first page', async () => {
       loadList.answers = [page(first, 1, 2)];
       await feed.loadFirst();
       loadList.answers = [null];
@@ -442,6 +442,38 @@ describe('GraffitiFeedService', () => {
 
       expect(feed.error()).toBe('No se pudieron cargar las obras.');
       expect(feed.items().map((g) => g.id)).toEqual(['g1', 'g2']);
+
+      loadList.answers = [page(second, 1, 1)];
+      const reads = geolocation.calls;
+      await feed.retry();
+
+      // A retry of a failed first page starts over, so it reads the position again.
+      expect(geolocation.calls).toBe(reads + 1);
+      expect(loadList.calls.at(-1)).toEqual(jasmine.objectContaining({ page: 1 }));
+      expect(feed.error()).toBeNull();
+      expect(feed.items().map((g) => g.id)).toEqual(['g3', 'g4']);
+    });
+
+    it('a refresh failure does not outlive the list that starts after it: loadFirst', async () => {
+      loadList.answers = [null];
+      await feed.refresh();
+      expect(feed.refreshError()).not.toBeNull();
+
+      loadList.answers = [page(first, 1, 1)];
+      await feed.loadFirst();
+
+      expect(feed.refreshError()).toBeNull();
+    });
+
+    it('a refresh failure does not outlive the list that starts after it: applied filters', async () => {
+      loadList.answers = [null];
+      await feed.refresh();
+      expect(feed.refreshError()).not.toBeNull();
+
+      loadList.answers = [page(first, 1, 1)];
+      await feed.applyFilters({ ...defaultFeedFilters(), radius: 250 });
+
+      expect(feed.refreshError()).toBeNull();
     });
 
     it('keeps the artworks when the position is retried and the first page fails', async () => {

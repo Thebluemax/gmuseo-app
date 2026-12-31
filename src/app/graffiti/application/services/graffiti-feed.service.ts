@@ -123,6 +123,8 @@ export class GraffitiFeedService {
     if (this.refreshing()) return;
     this.generation++;
     const generation = this.generation;
+    // A next page skipped by this refresh is owed. If the request interrupted was a
+    // first page (page 0), that owed page is page 1: loadNext asks for it.
     this.nextPending = this.loading();
     this.loading.set(false);
     this.replacing.set(false);
