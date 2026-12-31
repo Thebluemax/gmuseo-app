@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { GeolocationPort } from '../domain/ports/geolocation.port';
-import { Coordinates, LocationError } from '../domain/models/submission.model';
+import { Coordinates, LocationError } from '../domain/geolocation.model';
 
 /** How long to wait for a fix before telling the person to try again. */
 export const POSITION_TIMEOUT_MS = 10000;

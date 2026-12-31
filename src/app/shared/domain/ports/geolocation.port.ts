@@ -1,4 +1,4 @@
-import { Coordinates } from '../models/submission.model';
+import { Coordinates } from '../geolocation.model';
 
 /**
  * Geolocation capability. Implemented twice: `.web.ts` (navigator.geolocation)

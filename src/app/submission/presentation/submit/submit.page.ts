@@ -9,9 +9,10 @@ import {
 import { addIcons } from 'ionicons';
 import { cameraOutline, imagesOutline, locationOutline, closeOutline, arrowBackOutline } from 'ionicons/icons';
 import { CameraPort } from '../../domain/ports/camera.port';
-import { GeolocationPort } from '../../domain/ports/geolocation.port';
+import { GeolocationPort } from '../../../shared/domain/ports/geolocation.port';
+import { Coordinates, LocationError, LocationFailure } from '../../../shared/domain/geolocation.model';
 import {
-  AddressResult, ArtistChoice, CapturedPhoto, ConfirmedLocation, Coordinates, GRAFFITI_STATES, GraffitiState, LocationError, LocationFailure, LocationSource,
+  AddressResult, ArtistChoice, CapturedPhoto, ConfirmedLocation, GRAFFITI_STATES, GraffitiState, LocationSource,
   PayloadTooLargeError,
   PhotoReductionError,  UnauthorizedError,
   UPLOAD_LIMITS, ValidationError,

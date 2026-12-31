@@ -1,7 +1,4 @@
-export interface Coordinates {
-  latitude: number;
-  longitude: number;
-}
+import { Coordinates } from '../../../shared/domain/geolocation.model';
 
 /** `device` as long as the person has not moved away from what was read. */
 export type LocationSource = 'device' | 'manual';
@@ -72,20 +69,6 @@ export class NetworkError extends Error {
   constructor(message = 'No se pudo enviar. Revisá la conexión e intentá de nuevo.') {
     super(message);
     this.name = 'NetworkError';
-  }
-}
-
-/**
- * Why the device gave no position. Each case is resolved by a different action
- * — grant the permission, switch location on, or simply try again — so the
- * form must tell them apart instead of showing one generic failure.
- */
-export type LocationFailure = 'permission_denied' | 'unavailable' | 'timeout';
-
-export class LocationError extends Error {
-  constructor(readonly reason: LocationFailure, message?: string) {
-    super(message ?? reason);
-    this.name = 'LocationError';
   }
 }
 

@@ -1,5 +1,5 @@
 import { GeolocationWeb } from './geolocation.web';
-import { LocationError } from '../domain/models/submission.model';
+import { LocationError } from '../domain/geolocation.model';
 
 /** The browser's three failure codes, as `GeolocationPositionError` numbers them. */
 const PERMISSION_DENIED = 1;

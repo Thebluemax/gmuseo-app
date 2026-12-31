@@ -10,10 +10,10 @@ import { PrivacyPage } from '../../../privacy/presentation/privacy.page';
 import { AppComponent } from '../../../app.component';
 import { TabsPage } from '../../../shell/tabs.page';
 import { CameraPort } from '../../domain/ports/camera.port';
-import { GeolocationPort } from '../../domain/ports/geolocation.port';
+import { GeolocationPort } from '../../../shared/domain/ports/geolocation.port';
 import { SubmissionRepository } from '../../domain/submission.repository';
 import { AltaV1Store } from '../../domain/alta-v1.store';
-import { Coordinates, LocationError } from '../../domain/models/submission.model';
+import { Coordinates, LocationError } from '../../../shared/domain/geolocation.model';
 import { CategoryRepository } from '../../../catalog/domain/category.repository';
 import { AuthService } from '../../../auth/application/auth.service';
 

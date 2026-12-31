@@ -1,7 +1,7 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { Geolocation, PermissionStatus } from '@capacitor/geolocation';
 import { GeolocationPort } from '../domain/ports/geolocation.port';
-import { Coordinates, LocationError } from '../domain/models/submission.model';
+import { Coordinates, LocationError } from '../domain/geolocation.model';
 import { POSITION_TIMEOUT_MS } from './geolocation.web';
 
 /** The three plugin calls this adapter makes. */

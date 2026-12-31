@@ -6,7 +6,7 @@ import { IonButton, IonIcon } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { location } from 'ionicons/icons';
 import { circleMarker, CircleMarker, LatLng, latLng, Map as LeafletMap, map, TileLayer, tileLayer } from 'leaflet';
-import { Coordinates } from '../../domain/models/submission.model';
+import { Coordinates } from '../../../shared/domain/geolocation.model';
 import { MAP_TILES } from './map-tiles';
 
 export interface MapView extends Coordinates {

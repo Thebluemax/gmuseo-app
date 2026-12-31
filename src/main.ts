@@ -31,9 +31,9 @@ import { PreferencesAltaV1Store } from './app/submission/infrastructure/alta-v1.
 import { CameraPort } from './app/submission/domain/ports/camera.port';
 import { CameraNative } from './app/submission/infrastructure/camera.native';
 import { CameraWeb } from './app/submission/infrastructure/camera.web';
-import { GeolocationPort } from './app/submission/domain/ports/geolocation.port';
-import { GeolocationNative } from './app/submission/infrastructure/geolocation.native';
-import { GeolocationWeb } from './app/submission/infrastructure/geolocation.web';
+import { GeolocationPort } from './app/shared/domain/ports/geolocation.port';
+import { GeolocationNative } from './app/shared/infrastructure/geolocation.native';
+import { GeolocationWeb } from './app/shared/infrastructure/geolocation.web';
 
 bootstrapApplication(AppComponent, {
   providers: [
