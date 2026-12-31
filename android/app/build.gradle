@@ -6,15 +6,29 @@ apply plugin: 'com.android.application'
 def packageJson = new groovy.json.JsonSlurper().parse(file('../../package.json'))
 def semver = packageJson.version.tokenize('.').collect { it.toInteger() }
 
+// Contact for the OpenStreetMap User-Agent. It lives outside git in
+// android/local.properties (key gmuseo.contact); empty when missing.
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.exists()) {
+    localPropsFile.withInputStream { localProps.load(it) }
+}
+def gmuseoContact = (localProps.getProperty('gmuseo.contact') ?: '').trim()
+def gmuseoContactJava = gmuseoContact.replace('\\', '\\\\').replace('"', '\\"')
+
 android {
     namespace "io.gmuseo.app"
     compileSdkVersion rootProject.ext.compileSdkVersion
+    buildFeatures {
+        buildConfig true
+    }
     defaultConfig {
         applicationId "io.gmuseo.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode semver[0] * 10000 + semver[1] * 100 + semver[2]
         versionName packageJson.version
+        buildConfigField "String", "GMUSEO_CONTACT", "\"${gmuseoContactJava}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
