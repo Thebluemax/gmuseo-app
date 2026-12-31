@@ -60,7 +60,10 @@ export class GraffitiFeedService {
   /** A next page was skipped or dropped by a refresh; owed if that refresh fails. */
   private nextPending = false;
 
-  /** First page, from scratch. Reads the position first. */
+  /**
+   * First page, from scratch. Reads the position first, so this is also the
+   * retry after a position was refused or missing.
+   */
   async loadFirst(): Promise<void> {
     this.generation++;
     this.page = 0;
@@ -71,11 +74,6 @@ export class GraffitiFeedService {
   /** Applies the chosen filters: the list starts again from the first page. */
   async applyFilters(filters: FeedFilters): Promise<void> {
     this.filters.set(filters);
-    await this.loadFirst();
-  }
-
-  /** After a position was refused or missing: reads it again and starts the list over with it. */
-  async retryLocation(): Promise<void> {
     await this.loadFirst();
   }
 
@@ -192,6 +190,10 @@ export class GraffitiFeedService {
 /**
  * Four decimals is about 11 metres: enough for "what is near me", and it keeps
  * the exact spot out of the query string.
+ *
+ * Ties (a fifth decimal of exactly 5, with nothing after it) follow
+ * `Math.round`: up, towards +infinity. So -0.03125 becomes -0.0312 and
+ * 0.03125 becomes 0.0313. The spec does not fix the tie; the test pins this.
  */
 function roundCoordinate(value: number): number {
   return Math.round(value * 10_000) / 10_000;

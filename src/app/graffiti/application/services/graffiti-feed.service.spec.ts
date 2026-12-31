@@ -537,7 +537,7 @@ describe('GraffitiFeedService', () => {
 
       geolocation.answer = DEVICE;
       loadList.answers = [page(second, 1, 1)];
-      await feed.retryLocation();
+      await feed.loadFirst();
 
       expect(loadList.calls.at(-1)).toEqual({ ...SENT, sort: 'oldest' as const, radius: 250, page: 1, perPage: SIZE });
       expect(feed.locationFailure()).toBeNull();
@@ -550,7 +550,7 @@ describe('GraffitiFeedService', () => {
       loadList.answers = [page(first, 1, 1), page(second, 1, 1)];
       await feed.loadFirst();
 
-      await feed.retryLocation();
+      await feed.loadFirst();
 
       expect(feed.locationFailure()).toBe('timeout');
       expect(feed.items().map((g) => g.id)).toEqual(['g3', 'g4']);
@@ -565,6 +565,17 @@ describe('GraffitiFeedService', () => {
 
       expect(loadList.calls[0].latitude).toBe(40.4168);
       expect(loadList.calls[0].longitude).toBe(-3.7038);
+    });
+
+    it('breaks a tie at the fifth decimal upwards, negative or not', async () => {
+      // 1/32 is exact in binary, so these are true ties, not float noise.
+      geolocation.answer = { latitude: -0.03125, longitude: 0.03125 };
+      loadList.answers = [page([graffiti('g1')], 1, 1)];
+
+      await feed.loadFirst();
+
+      expect(loadList.calls[0].latitude).toBe(-0.0312);
+      expect(loadList.calls[0].longitude).toBe(0.0313);
     });
 
     it('rounds negative values to the nearest ten-thousandth', async () => {
