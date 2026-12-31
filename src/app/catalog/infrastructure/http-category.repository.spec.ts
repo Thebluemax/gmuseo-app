@@ -52,8 +52,9 @@ describe('HttpCategoryRepository', () => {
   it('maps the bare array returned by the API', async () => {
     const pending = repo.getList();
 
-    const req = http.expectOne(`${BASE_URL}/v1/categories`);
+    const req = http.expectOne((r) => r.url === `${BASE_URL}/v1/categories`);
     expect(req.request.method).toBe('GET');
+    expect(req.request.params.get('rows')).toBe('100');
     req.flush([
       {
         id: 'a20c46cf-57f4-4c1d-b358-df1c0c34e986',
@@ -78,7 +79,7 @@ describe('HttpCategoryRepository', () => {
   it('keeps identifiers as opaque strings, never numbers', async () => {
     const pending = repo.getList();
 
-    http.expectOne(`${BASE_URL}/v1/categories`).flush([
+    http.expectOne((r) => r.url === `${BASE_URL}/v1/categories`).flush([
       { id: 'a20c46cf-58e0-491a-8cea-2e6b2a491be7', name: 'Wildstyle', description: '' },
     ]);
 
@@ -91,7 +92,7 @@ describe('HttpCategoryRepository', () => {
   it('exposes no image field: the API does not carry one', async () => {
     const pending = repo.getList();
 
-    http.expectOne(`${BASE_URL}/v1/categories`).flush([
+    http.expectOne((r) => r.url === `${BASE_URL}/v1/categories`).flush([
       { id: 'a20c46cf-57f4-4c1d-b358-df1c0c34e986', name: 'Tag', description: '' },
     ]);
 

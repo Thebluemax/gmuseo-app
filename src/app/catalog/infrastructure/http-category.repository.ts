@@ -16,7 +16,8 @@ export class HttpCategoryRepository extends CategoryRepository {
   getList(): Promise<Category[]> {
     return firstValueFrom(
       this.http
-        .get<Category[] | { data: Category[] }>(`${this.baseUrl}/v1/categories`)
+        // The API serves 50 by default; 100 is its maximum, enough for the whole catalogue.
+        .get<Category[] | { data: Category[] }>(`${this.baseUrl}/v1/categories`, { params: { rows: 100 } })
         .pipe(map((res) => (Array.isArray(res) ? res : res.data)))
     );
   }
