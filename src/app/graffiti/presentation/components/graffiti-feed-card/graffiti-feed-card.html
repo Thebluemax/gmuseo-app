@@ -29,4 +29,24 @@
       }
     </div>
   }
+
+  <!-- Each line is left out when its data is missing: nothing is invented. No
+       artist and no address here. -->
+  <footer class="feed-card__info">
+    @if (stateLabel(); as state) {
+      <span class="feed-card__state">{{ state }}</span>
+    }
+    @if (categoryName(); as name) {
+      <span>{{ name }}</span>
+    }
+    @if (distanceLabel(); as distance) {
+      <span>{{ distance }}</span>
+    }
+    @if (timeAgo(); as ago) {
+      <span>{{ ago }}</span>
+    }
+    @if (graffiti().author; as author) {
+      <span class="feed-card__author">{{ '@' + author }}</span>
+    }
+  </footer>
 </article>

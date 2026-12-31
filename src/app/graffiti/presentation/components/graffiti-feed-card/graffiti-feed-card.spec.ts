@@ -176,14 +176,115 @@ describe('GraffitiFeedCardComponent', () => {
     });
   });
 
+  describe('data line', () => {
+    const text = () => el.querySelector('.feed-card__info')?.textContent ?? '';
+
+    it('shows the state of the photo on screen, and changes with it', async () => {
+      await render(graffiti({
+        photos: [{ ...photo(1), state: 'covered' }, { ...photo(2), state: 'restored' }],
+      }));
+
+      expect(el.querySelector('.feed-card__state')?.textContent).toBe('Tapado');
+
+      swipeTo(1);
+      fixture.detectChanges();
+
+      expect(el.querySelector('.feed-card__state')?.textContent).toBe('Restaurado');
+    });
+
+    it('omits the state when the photo declares none, or an unknown one', async () => {
+      await render(graffiti({ photos: [{ ...photo(1), state: null }] }));
+      expect(el.querySelector('.feed-card__state')).toBeNull();
+
+      TestBed.resetTestingModule();
+      await render(graffiti({ photos: [{ ...photo(1), state: 'intact' }] }));
+      expect(el.querySelector('.feed-card__state')).toBeNull();
+    });
+
+    it('shows the category name when the catalogue has it', async () => {
+      TestBed.configureTestingModule({ providers: [provideZonelessChangeDetection()] });
+      fixture = TestBed.createComponent(GraffitiFeedCardComponent);
+      fixture.componentRef.setInput('graffiti', graffiti());
+      fixture.componentRef.setInput('categoryName', 'Tag');
+      el = fixture.nativeElement;
+      await fixture.whenStable();
+
+      expect(text()).toContain('Tag');
+    });
+
+    it('shows the distance in metres or kilometres, and omits it without one', async () => {
+      await render(graffiti({ distance: 1240 }));
+      expect(text()).toContain('1,2 km');
+
+      TestBed.resetTestingModule();
+      await render(graffiti({ distance: null }));
+      expect(text()).not.toMatch(/\d (m|km)\b/);
+    });
+
+    it('shows how long ago it entered the collection, and omits it without a date', async () => {
+      const twoDaysAgo = new Date(Date.now() - 2 * 24 * 3600_000).toISOString();
+      await render(graffiti({ createdAt: twoDaysAgo }));
+      expect(text()).toContain('hace 2 días');
+
+      TestBed.resetTestingModule();
+      await render(graffiti({ createdAt: null }));
+      expect(text()).not.toContain('hace');
+    });
+
+    it('shows the author as @alias, and omits it when there is no public alias', async () => {
+      await render(graffiti({ author: 'artur_alias' }));
+      expect(el.querySelector('.feed-card__author')?.textContent).toBe('@artur_alias');
+
+      TestBed.resetTestingModule();
+      await render(graffiti({ author: null }));
+      expect(el.querySelector('.feed-card__author')).toBeNull();
+    });
+
+    it('never shows the artist or an address', async () => {
+      await render(graffiti({ artist: { id: 'x', name: 'Artur Artist' } }));
+
+      expect(text()).not.toContain('Artur Artist');
+      expect(text()).not.toContain('calle');
+    });
+
+    it('shows nothing in the data line for a card with no data at all', async () => {
+      await render(graffiti({
+        photos: [{ ...photo(1), state: null }],
+        createdAt: null, distance: null, author: null,
+      }));
+
+      expect(el.querySelector('.feed-card__info')!.children.length).toBe(0);
+    });
+  });
+
   describe('visibility', () => {
-    it('reports when the card is on screen', async () => {
+    let report: (entries: Partial<IntersectionObserverEntry>[]) => void;
+
+    beforeEach(() => {
+      // A plain function: the code under test calls it with `new`.
+      spyOn(window, 'IntersectionObserver').and.callFake(function (cb: IntersectionObserverCallback) {
+        report = (entries) => cb(entries as IntersectionObserverEntry[], {} as IntersectionObserver);
+        return { observe: () => {}, disconnect: () => {} } as unknown as IntersectionObserver;
+      });
+    });
+
+    it('reports when at least half of the card is on screen', async () => {
       const seen = jasmine.createSpy('visible');
       await render(graffiti(), (c) => c.visible.subscribe(seen));
 
-      await new Promise((r) => setTimeout(r, 100));
+      report([{ isIntersecting: true, intersectionRatio: 0.6 }]);
 
-      expect(seen).toHaveBeenCalled();
+      expect(seen).toHaveBeenCalledTimes(1);
+    });
+
+    it('stays quiet while less than half is on screen', async () => {
+      const seen = jasmine.createSpy('visible');
+      await render(graffiti(), (c) => c.visible.subscribe(seen));
+
+      report([{ isIntersecting: true, intersectionRatio: 0.2 }]);
+      report([{ isIntersecting: false, intersectionRatio: 0 }]);
+
+      expect(seen).not.toHaveBeenCalled();
     });
   });
 });

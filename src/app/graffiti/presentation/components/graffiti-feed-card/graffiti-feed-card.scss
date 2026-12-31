@@ -89,3 +89,22 @@
     background: #fff;
   }
 }
+
+.feed-card__info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 10px 14px 12px;
+  color: #555;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.feed-card__state {
+  font-weight: 600;
+  color: #111;
+}
+
+.feed-card__author {
+  margin-left: auto;
+}

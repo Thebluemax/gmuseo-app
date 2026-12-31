@@ -3,6 +3,8 @@ import {
   output, signal, viewChild,
 } from '@angular/core';
 import type { Graffiti, GraffitiPhoto } from '../../../domain/models/graffiti.model';
+import { sightingStateLabel } from '../../../domain/models/sighting-state-labels';
+import { formatDistance, formatTimeAgo } from '../../format/feed-format';
 import { preloadImage } from './preload-image';
 
 type PhotoStatus = 'loaded' | 'error';
@@ -20,6 +22,9 @@ type PhotoStatus = 'loaded' | 'error';
 })
 export class GraffitiFeedCardComponent implements AfterViewInit {
   readonly graffiti = input.required<Graffiti>();
+
+  /** The category's name from the catalogue; `null` while unknown, and then nothing is shown. */
+  readonly categoryName = input<string | null>(null);
 
   /** Fires once the card is at least half on screen: the list preloads what comes next. */
   readonly visible = output<void>();
@@ -72,6 +77,20 @@ export class GraffitiFeedCardComponent implements AfterViewInit {
       Math.max(this.photos().length - 1, 0),
     );
     if (i !== this.index()) this.index.set(i);
+  }
+
+  /** The state of the photo on screen, in words. Absent when the photo declares none. */
+  stateLabel(): string | null {
+    return sightingStateLabel(this.visiblePhoto()?.state);
+  }
+
+  distanceLabel(): string | null {
+    return formatDistance(this.graffiti().distance);
+  }
+
+  /** Read at render time: "hace X" moves on while the card stays on screen. */
+  timeAgo(): string | null {
+    return formatTimeAgo(this.graffiti().createdAt, Date.now());
   }
 
   statusOf(photoId: string): PhotoStatus | null {
