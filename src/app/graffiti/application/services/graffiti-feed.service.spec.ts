@@ -64,6 +64,15 @@ class FakeGeolocation extends GeolocationPort {
   }
 }
 
+/**
+ * Waits until the spy has been called. The timeout of a refresh starts in the
+ * same step as its request, so once the request is out the timer exists.
+ */
+async function untilCalled(spy: jasmine.Spy): Promise<void> {
+  for (let i = 0; i < 1000 && spy.calls.count() === 0; i++) await Promise.resolve();
+  if (spy.calls.count() === 0) throw new Error('the request was never made');
+}
+
 /** Lets pending microtasks and the calls they start run. */
 const flush = () => new Promise((r) => setTimeout(r));
 
@@ -277,7 +286,7 @@ describe('GraffitiFeedService', () => {
         jasmine.clock().install();
         const resolve = hold();
         const pending = feed.refresh();
-        for (let i = 0; i < 5; i++) await Promise.resolve();
+        await untilCalled(loadList.execute as jasmine.Spy);
 
         jasmine.clock().tick(10_000);
         await pending;
@@ -296,7 +305,7 @@ describe('GraffitiFeedService', () => {
         jasmine.clock().install();
         const resolve = hold();
         const pending = feed.refresh();
-        for (let i = 0; i < 5; i++) await Promise.resolve();
+        await untilCalled(loadList.execute as jasmine.Spy);
 
         jasmine.clock().tick(9_999);
         expect(feed.refreshing()).toBeTrue();
