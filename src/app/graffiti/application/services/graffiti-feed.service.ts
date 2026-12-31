@@ -113,7 +113,9 @@ export class GraffitiFeedService {
     this.refreshing.set(true);
     this.refreshError.set(null);
     try {
-      const res = await withTimeout(this.locateAndRequestFirstPage(), GraffitiFeedService.REFRESH_TIMEOUT_MS);
+      // The position has its own wait (the device's); the 10 seconds cover the request only.
+      await this.locate();
+      const res = await withTimeout(this.requestPage(1), GraffitiFeedService.REFRESH_TIMEOUT_MS);
       this.items.set(res.data);
       this.page = 1;
       this.lastPage = res.meta.last_page;
@@ -131,11 +133,6 @@ export class GraffitiFeedService {
   /** The person carried on without retrying: the failed refresh is no longer news. */
   dismissRefreshError(): void {
     this.refreshError.set(null);
-  }
-
-  private async locateAndRequestFirstPage() {
-    await this.locate();
-    return this.requestPage(1);
   }
 
   /**

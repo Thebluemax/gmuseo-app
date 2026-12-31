@@ -252,6 +252,42 @@ describe('GraffitiFeedService', () => {
       expect(ids()).toEqual(['n1', 'g1']);
     });
 
+    describe('with a slow position', () => {
+      afterEach(() => jasmine.clock().uninstall());
+
+      it('does not count the wait for the position against the 10 seconds', async () => {
+        jasmine.clock().install();
+        let locate!: (c: Coordinates) => void;
+        spyOn(geolocation, 'getCurrentPosition').and.returnValue(
+          new Promise<Coordinates>((r) => (locate = r)),
+        );
+        loadList.answers = [page(fresh, 1, 1)];
+
+        const pending = feed.refresh();
+        jasmine.clock().tick(15_000);
+        locate(DEVICE);
+        await pending;
+
+        expect(feed.refreshError()).toBeNull();
+        expect(ids()).toEqual(['n1', 'g1']);
+        expect(loadList.calls[0].latitude).toBe(SENT.latitude);
+      });
+
+      it('still gives up after 10 seconds once the position is in and the request hangs', async () => {
+        jasmine.clock().install();
+        const resolve = hold();
+        const pending = feed.refresh();
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+
+        jasmine.clock().tick(10_000);
+        await pending;
+
+        expect(feed.refreshError()).not.toBeNull();
+        expect(feed.refreshing()).toBeFalse();
+        resolve(page(fresh, 1, 1));
+      });
+    });
+
     describe('with no answer', () => {
       // Not inside the test: without the timeout it hangs and never reaches its own cleanup.
       afterEach(() => jasmine.clock().uninstall());
@@ -260,6 +296,7 @@ describe('GraffitiFeedService', () => {
         jasmine.clock().install();
         const resolve = hold();
         const pending = feed.refresh();
+        for (let i = 0; i < 5; i++) await Promise.resolve();
 
         jasmine.clock().tick(9_999);
         expect(feed.refreshing()).toBeTrue();
