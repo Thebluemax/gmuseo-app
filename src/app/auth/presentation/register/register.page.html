@@ -46,6 +46,8 @@
       @if (fieldError('username')) {
         <ion-note color="danger" class="field-error">{{ fieldError('username') }}</ion-note>
       }
+      <!-- The alias is what every artwork this person publishes shows, so it says so up front. -->
+      <p class="alias-notice">Tu alias es público: se verá en cada graffiti que publiques.</p>
 
       <ion-item class="gm-field" lines="none">
         <ion-input type="password" label="Contraseña" labelPlacement="floating" [(ngModel)]="password" autocomplete="new-password"></ion-input>

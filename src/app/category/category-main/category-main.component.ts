@@ -39,7 +39,7 @@ export class CategoryMainComponent implements OnInit {
 
     await Promise.all([
       this.categoryService.loadOne(id),
-      this.graffitiService.fetchList({ category: id }),
+      this.graffitiService.fetchList({ category: [id] }),
     ]);
     void this.categoryService.loadCovers([{ id, name: '', description: '' }]);
   }

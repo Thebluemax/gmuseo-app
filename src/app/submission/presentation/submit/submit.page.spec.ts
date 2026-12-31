@@ -14,11 +14,12 @@ import { SecureTokenStorage } from '../../../auth/domain/token-storage';
 import { LocationMapComponent } from '../location-map/location-map.component';
 import { By } from '@angular/platform-browser';
 import { CameraPort } from '../../domain/ports/camera.port';
-import { GeolocationPort } from '../../domain/ports/geolocation.port';
+import { GeolocationPort } from '../../../shared/domain/ports/geolocation.port';
+import { Coordinates, LocationError, LocationFailure } from '../../../shared/domain/geolocation.model';
 import { AltaV1Store } from '../../domain/alta-v1.store';
 import { SubmissionRepository, UploadProgressListener } from '../../domain/submission.repository';
 import {
-  Artist, CapturedPhoto, Coordinates, LocationError, LocationFailure, NewGraffiti,
+  Artist, CapturedPhoto, NewGraffiti,
   AddressResult, AddressSearchError, NetworkError, PayloadTooLargeError,  PhotoReductionError, UPLOAD_LIMITS, ValidationError,
 } from '../../domain/models/submission.model';
 import { CategoryRepository } from '../../../catalog/domain/category.repository';

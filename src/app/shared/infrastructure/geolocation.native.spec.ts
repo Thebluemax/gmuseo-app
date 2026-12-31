@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Geolocation } from '@capacitor/geolocation';
 
 import { GEOLOCATION_PLUGIN, GeolocationNative, GeolocationPlugin } from './geolocation.native';
-import { LocationError } from '../domain/models/submission.model';
+import { LocationError } from '../domain/geolocation.model';
 
 type Permissions = Awaited<ReturnType<typeof Geolocation.checkPermissions>>;
 type Position = Awaited<ReturnType<typeof Geolocation.getCurrentPosition>>;

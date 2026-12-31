@@ -46,7 +46,7 @@ export class ArtistCollectionPage implements OnInit {
     this.error.set(null);
     try {
       await this.artistService.loadOne(id);
-      const page = await this.loadGraffitis.execute({ artist: id, perPage: 30 });
+      const page = await this.loadGraffitis.execute({ artist: [id], perPage: 30 });
       this.graffitis.set(page.data);
     } catch {
       this.error.set('No se pudo cargar la obra del artista.');
