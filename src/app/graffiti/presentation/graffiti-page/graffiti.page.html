@@ -71,13 +71,19 @@
     <div class="feed-empty">
       <img class="feed-empty__img" src="assets/placeholder.svg" alt="" />
       <div class="feed-empty__message">
-        <span>{{ feed.refreshError() ?? feed.error() ?? 'No hay graffitis disponibles.' }}</span>
+        <span>{{ emptyMessage() }}</span>
         <!-- No artwork to drag down on, so the refresh needs a button. -->
         @if (feed.refreshError()) {
           <ion-button fill="outline" color="dark" (click)="onRefresh()">Reintentar</ion-button>
         } @else if (feed.error()) {
           <ion-button fill="outline" color="dark" (click)="onRetry()">Reintentar</ion-button>
         } @else {
+          <!-- The choices may be what empties the list: clear them, or widen the distance. -->
+          @if (filtersCount() > 0) {
+            <ion-button fill="outline" color="dark" (click)="onClearFilters()">Limpiar filtros</ion-button>
+          } @else if (canWiden()) {
+            <ion-button fill="outline" color="dark" (click)="onWiden()">Ampliar búsqueda</ion-button>
+          }
           <ion-button fill="outline" color="dark" [disabled]="feed.refreshing()" (click)="onRefresh()">Actualizar</ion-button>
         }
         @if (feed.refreshing()) {

@@ -126,6 +126,65 @@ describe('GraffitiPage', () => {
     });
   });
 
+  describe('empty list and the choices made', () => {
+    it('offers "Ampliar búsqueda" when the 1 km distance is the only choice, and says so', async () => {
+      await render();
+
+      expect(button('Ampliar búsqueda')).toBeDefined();
+      expect(button('Limpiar filtros')).toBeUndefined();
+      expect(button('Actualizar')).toBeDefined();
+      expect(el.querySelector('.feed-empty')!.textContent).toContain('No hay obras a menos de 1 km.');
+    });
+
+    it('widens the distance on "Ampliar búsqueda", keeping the other choices, and lists again', async () => {
+      await render();
+      execute.calls.reset();
+      execute.and.resolveTo(listing([artwork('w1')]));
+
+      button('Ampliar búsqueda')!.click();
+      await settle();
+
+      const call = execute.calls.mostRecent().args[0];
+      expect(call.radius).toBeUndefined();
+      expect(call.sort).toBe('nearest');
+      expect(call.page).toBe(1);
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(1);
+      expect(filtersText()).toBe('Filtros (1)');
+    });
+
+    it('offers "Limpiar filtros" when a choice differs, and clears the offered sections on it', async () => {
+      await render();
+      await TestBed.inject(GraffitiFeedService).applyFilters({ ...defaultFeedFilters(), category: ['cat-a'] });
+      await settle();
+
+      expect(button('Limpiar filtros')).toBeDefined();
+      expect(button('Ampliar búsqueda')).toBeUndefined();
+      expect(button('Actualizar')).toBeDefined();
+      expect(el.querySelector('.feed-empty')!.textContent).toContain('Ninguna obra cumple los filtros elegidos.');
+
+      execute.calls.reset();
+      button('Limpiar filtros')!.click();
+      await settle();
+
+      const call = execute.calls.mostRecent().args[0];
+      expect(call.category).toBeUndefined();
+      expect(call.radius).toBe(1000);
+      expect(call.sort).toBe('nearest');
+      expect(filtersText()).toBe('Filtros');
+    });
+
+    it('without a position offers only "Actualizar", even when a distance was chosen before', async () => {
+      await render([], 1, fakeDevice(() => Promise.reject(new LocationError('permission_denied'))));
+      await TestBed.inject(GraffitiFeedService).applyFilters({ ...defaultFeedFilters(), radius: 250 });
+      await settle();
+
+      expect(button('Ampliar búsqueda')).toBeUndefined();
+      expect(button('Limpiar filtros')).toBeUndefined();
+      expect(button('Actualizar')).toBeDefined();
+      expect(el.querySelector('.feed-empty')!.textContent).toContain('No hay graffitis disponibles.');
+    });
+  });
+
   describe('with artworks', () => {
     beforeEach(async () => {
       await render([artwork('g1'), artwork('g2')], 3);

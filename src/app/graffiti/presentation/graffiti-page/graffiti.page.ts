@@ -11,7 +11,10 @@ import { GraffitiFeedService } from '../../application/services/graffiti-feed.se
 import { CategoryService } from '../../../catalog/application/category.service';
 import { GraffitiFeedCardComponent } from '../components/graffiti-feed-card/graffiti-feed-card';
 import { GraffitiFiltersSheetComponent } from '../graffiti-filters-sheet/graffiti-filters-sheet';
-import { activeFilterCount, FeedFilters } from '../../domain/models/feed-filters.model';
+import {
+  activeFilterCount, FeedFilters, resetOffered, withoutDistance,
+} from '../../domain/models/feed-filters.model';
+import { formatDistance } from '../format/feed-format';
 import { environment } from 'src/environments/environment';
 import { LocationFailure } from '../../../shared/domain/geolocation.model';
 
@@ -53,6 +56,25 @@ export class GraffitiPage implements OnInit {
   readonly filtersCount = computed(
     () => activeFilterCount(this.feed.filters(), this.feed.position() !== null),
   );
+
+  /**
+   * An empty list can widen its distance only when no other choice differs from
+   * its default (then "Limpiar filtros" is offered instead) and a distance is
+   * applied. Without a position the applied distance is "Todo", so nothing is offered.
+   */
+  readonly canWiden = computed(
+    () => this.filtersCount() === 0 && this.feed.applied().radius !== null,
+  );
+
+  /** What the empty list says: the failure if there is one, else why nothing is shown. */
+  readonly emptyMessage = computed(() => {
+    const failure = this.feed.refreshError() ?? this.feed.error();
+    if (failure) return failure;
+    if (this.filtersCount() > 0) return 'Ninguna obra cumple los filtros elegidos.';
+    const radius = this.feed.applied().radius;
+    if (this.canWiden() && radius !== null) return `No hay obras a menos de ${formatDistance(radius)}.`;
+    return 'No hay graffitis disponibles.';
+  });
 
   /** Category id → name, from the catalogue. A card whose category is not here shows none. */
   private categoryNames = computed(
@@ -102,6 +124,16 @@ export class GraffitiPage implements OnInit {
 
   onRetry(): void {
     void this.feed.retry();
+  }
+
+  /** The offered sections back to their defaults, and the list starts over with them. */
+  onClearFilters(): void {
+    void this.feed.applyFilters(resetOffered(this.feed.filters(), this.feed.position() !== null));
+  }
+
+  /** The same choices without the distance limit: the list starts over. */
+  onWiden(): void {
+    void this.feed.applyFilters(withoutDistance(this.feed.filters()));
   }
 
   /** Reads the position again and starts the list over with it, keeping the choices made. */
