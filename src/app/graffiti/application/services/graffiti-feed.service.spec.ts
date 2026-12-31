@@ -422,6 +422,37 @@ describe('GraffitiFeedService', () => {
       expect(feed.loading()).toBeFalse();
     });
 
+    it('keeps the artworks when a first page fails without "Aplicar" (Limpiar, Ampliar)', async () => {
+      loadList.answers = [page(first, 1, 2)];
+      await feed.loadFirst();
+      loadList.answers = [null];
+
+      await feed.applyFilters({ ...defaultFeedFilters(), radius: null });
+
+      expect(feed.error()).toBe('No se pudieron cargar las obras.');
+      expect(feed.items().map((g) => g.id)).toEqual(['g1', 'g2']);
+    });
+
+    it('keeps the artworks when the position is retried and the first page fails', async () => {
+      geolocation.answer = new LocationError('permission_denied');
+      loadList.answers = [page(first, 1, 2)];
+      await feed.loadFirst();
+
+      geolocation.answer = DEVICE;
+      loadList.answers = [null];
+      await feed.loadFirst();
+
+      expect(feed.error()).toBe('No se pudieron cargar las obras.');
+      expect(feed.position()).toEqual(SENT);
+      expect(feed.items().map((g) => g.id)).toEqual(['g1', 'g2']);
+
+      loadList.answers = [page(second, 1, 1)];
+      await feed.retry();
+
+      expect(feed.error()).toBeNull();
+      expect(feed.items().map((g) => g.id)).toEqual(['g3', 'g4']);
+    });
+
     it('shows the first artwork once the filters are applied, and not before', async () => {
       loadList.answers = [page(first, 1, 1)];
       await feed.loadFirst();
@@ -433,14 +464,14 @@ describe('GraffitiFeedService', () => {
       expect(feed.revision()).toBe(before + 1);
     });
 
-    it('clears the previous results when the first page of the filters fails, and retries from the start', async () => {
+    it('clears the previous results when "Aplicar" fails on the first page, and retries from the start', async () => {
       loadList.answers = [page(first, 1, 2), page(second, 2, 2)];
       await feed.loadFirst();
       await feed.loadNext();
       const before = feed.revision();
       loadList.answers = [null, page([graffiti('n1')], 1, 1)];
 
-      await feed.applyFilters({ ...defaultFeedFilters(), radius: 250 });
+      await feed.applyFilters({ ...defaultFeedFilters(), radius: 250 }, { emptyOnFailure: true });
 
       expect(feed.error()).toBe('No se pudieron cargar las obras.');
       expect(feed.items()).toEqual([]);

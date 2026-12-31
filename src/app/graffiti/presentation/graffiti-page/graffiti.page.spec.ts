@@ -368,6 +368,19 @@ describe('GraffitiPage', () => {
       expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(1);
     });
 
+    it('when the position is retried and the first page fails, keeps the artworks and offers "Reintentar"', async () => {
+      await render([artwork('g1'), artwork('g2')], 2, fakeDevice(() => Promise.reject(new LocationError('timeout'))));
+      execute.and.rejectWith(new Error('network'));
+      lastDevice.answer = () => Promise.resolve({ latitude: 40.4168, longitude: -3.7038 });
+
+      (el.querySelector('.feed-location__retry') as HTMLElement).click();
+      await settle();
+
+      expect(el.querySelectorAll('gm-graffiti-feed-card').length).toBe(2);
+      expect(el.querySelector('.feed-notice')!.textContent).toContain('No se pudieron cargar las obras.');
+      expect(el.querySelector('.feed-location')).toBeNull();
+    });
+
     it('reloads the list from the first page with the choices of "Aplicar"', async () => {
       await render([artwork('g1')]);
       execute.calls.reset();

@@ -68,21 +68,23 @@ export class GraffitiFeedService {
    * First page, from scratch. Reads the position first, so this is also the
    * retry after a position was refused or missing.
    */
-  async loadFirst(): Promise<void> {
+  async loadFirst(options: FirstPageOptions = {}): Promise<void> {
     this.generation++;
     this.page = 0;
     this.lastPage = null;
     this.nextPending = false;
-    await this.loadPage(1, true);
+    await this.loadPage(1, true, options.emptyOnFailure ?? false);
   }
 
   /**
    * Applies the chosen filters: the list starts again from the first page, and
-   * shows the first artwork once it arrives.
+   * shows the first artwork once it arrives. Only "Aplicar" in the sheet passes
+   * `emptyOnFailure`: then a first page that fails empties the list, since what is
+   * on screen belongs to the previous filters.
    */
-  async applyFilters(filters: FeedFilters): Promise<void> {
+  async applyFilters(filters: FeedFilters, options: FirstPageOptions = {}): Promise<void> {
     this.filters.set(filters);
-    await this.loadFirst();
+    await this.loadFirst(options);
     if (this.error() === null) this.revision.update((n) => n + 1);
   }
 
@@ -98,7 +100,7 @@ export class GraffitiFeedService {
     }
     if (this.loading()) return;
     if (this.lastPage !== null && this.page >= this.lastPage) return;
-    await this.loadPage(this.page + 1, false);
+    await this.loadPage(this.page + 1, false, false);
   }
 
   /** After a failure: whatever page was being asked for, from the same spot. */
@@ -185,7 +187,7 @@ export class GraffitiFeedService {
     return query;
   }
 
-  private async loadPage(page: number, locate: boolean): Promise<void> {
+  private async loadPage(page: number, locate: boolean, emptyOnFailure: boolean): Promise<void> {
     const generation = this.generation;
     this.loading.set(true);
     this.replacing.set(page === 1);
@@ -200,9 +202,9 @@ export class GraffitiFeedService {
     } catch {
       if (generation === this.generation) {
         this.error.set('No se pudieron cargar las obras.');
-        // A first page that fails leaves nothing from the list before: only the error and a retry from the start.
+        // Only when the filters are new: a first page that fails then leaves nothing of the list before.
+        if (page === 1 && emptyOnFailure) this.items.set([]);
         if (page === 1) {
-          this.items.set([]);
           this.page = 0;
           this.lastPage = null;
         }
@@ -214,6 +216,11 @@ export class GraffitiFeedService {
       }
     }
   }
+}
+
+/** How a list's first page is loaded. `emptyOnFailure`: a failure empties the list (only "Aplicar" does). */
+export interface FirstPageOptions {
+  emptyOnFailure?: boolean;
 }
 
 /**

@@ -156,6 +156,6 @@ export class GraffitiPage implements OnInit {
     });
     await modal.present();
     const { data, role } = await modal.onDidDismiss<FeedFilters>();
-    if (role === 'apply' && data) await this.feed.applyFilters(data);
+    if (role === 'apply' && data) await this.feed.applyFilters(data, { emptyOnFailure: true });
   }
 }
