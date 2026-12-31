@@ -104,6 +104,11 @@ export class GraffitiFeedService {
       return;
     }
     if (this.loading()) return;
+    // No first page loaded yet (it failed): what is owed is that first page, read from the start.
+    if (this.page === 0) {
+      await this.loadFirst();
+      return;
+    }
     if (this.lastPage !== null && this.page >= this.lastPage) return;
     await this.loadPage(this.page + 1, false, false);
   }

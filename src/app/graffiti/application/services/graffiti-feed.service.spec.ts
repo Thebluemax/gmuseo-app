@@ -496,6 +496,26 @@ describe('GraffitiFeedService', () => {
       expect(feed.items().map((g) => g.id)).toEqual(['g3', 'g4']);
     });
 
+    it('a next page asked after the first page failed reads the position again, and asks for the first page', async () => {
+      geolocation.answer = new LocationError('permission_denied');
+      loadList.answers = [page(first, 1, 2)];
+      await feed.loadFirst();
+
+      geolocation.answer = DEVICE;
+      loadList.answers = [null];
+      await feed.loadFirst();
+      const reads = geolocation.calls;
+
+      loadList.answers = [page(second, 1, 1)];
+      await feed.loadNext();
+
+      expect(geolocation.calls).toBe(reads + 1);
+      expect(loadList.calls.at(-1)).toEqual({ ...NEAR, page: 1, perPage: SIZE });
+      expect(feed.position()).toEqual(SENT);
+      expect(feed.error()).toBeNull();
+      expect(feed.items().map((g) => g.id)).toEqual(['g3', 'g4']);
+    });
+
     it('shows the first artwork once the filters are applied, and not before', async () => {
       loadList.answers = [page(first, 1, 1)];
       await feed.loadFirst();
