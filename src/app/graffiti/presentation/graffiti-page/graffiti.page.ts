@@ -7,16 +7,17 @@ import {
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { refreshOutline } from 'ionicons/icons';
-import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
 import { CategoryService } from '../../../catalog/application/category.service';
-import { GraffitiFeedCardComponent } from '../components/graffiti-feed-card/graffiti-feed-card';
-import { GraffitiFiltersSheetComponent } from '../graffiti-filters-sheet/graffiti-filters-sheet';
+import { LocationFailure } from '../../../shared/domain/geolocation.model';
+import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
 import {
   activeFilterCount, FeedFilters, resetOffered, withoutDistance,
 } from '../../domain/models/feed-filters.model';
+import { GraffitiFeedCardComponent } from '../components/graffiti-feed-card/graffiti-feed-card';
+import { preloadImage } from '../components/graffiti-feed-card/preload-image';
 import { formatDistance } from '../format/feed-format';
+import { GraffitiFiltersSheetComponent } from '../graffiti-filters-sheet/graffiti-filters-sheet';
 import { environment } from 'src/environments/environment';
-import { LocationFailure } from '../../../shared/domain/geolocation.model';
 
 /** What the person reads when the list has no position, by the reason it has none. */
 const LOCATION_MESSAGES: Record<LocationFailure, string> = {
@@ -24,7 +25,6 @@ const LOCATION_MESSAGES: Record<LocationFailure, string> = {
   unavailable: 'No podemos saber dónde estás. Mostramos las obras sin distancias.',
   timeout: 'No llegó tu posición a tiempo. Mostramos las obras sin distancias.',
 };
-import { preloadImage } from '../components/graffiti-feed-card/preload-image';
 
 /**
  * Explorar: the feed as a list of artwork cards, one above the other. The
@@ -72,7 +72,7 @@ export class GraffitiPage implements OnInit {
     if (failure) return failure;
     if (this.filtersCount() > 0) return 'Ninguna obra cumple los filtros elegidos.';
     const radius = this.feed.applied().radius;
-    if (this.canWiden() && radius !== null) return `No hay obras a menos de ${formatDistance(radius)}.`;
+    if (radius !== null) return `No hay obras a menos de ${formatDistance(radius)}.`;
     return 'No hay graffitis disponibles.';
   });
 

@@ -41,29 +41,20 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
 - **Privacy notice**, linked from the form and the profile.
 - **Upload progress bar** when publishing. Coordinates are sent with four
   decimals, with where they came from and the photos' order.
-
-### Fixed
-- **A request too large** is told apart from a lost connection when the server
-  says so.
-- **Swiping the feed with a mouse.** The photo started a native image drag, so
-  no swipe ever finished. It can no longer be dragged, and neither can the
-  artist link, where a swipe starting on it had the same problem.
-
-### Added
 - **Filter and sort the list** (`listado-por-cercania`, 2026-12-31). The
   "Filtros" button in Explorar opens a sheet. With a position it offers
   distance (250 m, 500 m, 1 km or all, 1 km by default), category, artist
-  (several values, plus "Sin identificar") and order (cercanía by default,
-  más recientes, más antiguas). Without a position it offers category, artist
-  and order, with "Por cercanía" disabled and a hint to turn on the location. The
-  list shows no distances and is newest first, or in the order chosen
-  ("Más antiguas"); the distance and order chosen come back with the position. "Aplicar" reloads the list from the first
-  artwork; closing the sheet keeps the list as it was; "Limpiar" resets only
-  the sections the sheet offers. The button shows how many of them differ from
-  their defaults. The artist list is read page by page until the whole
-  catalogue is in. An empty list offers "Limpiar filtros" when a choice
-  differs, or "Ampliar búsqueda" when a distance is applied, besides
-  "Actualizar", and says why it is empty.
+  (several values, plus "Sin identificar") and order (cercanía by default, más
+  recientes, más antiguas). Without a position it offers category, artist and
+  order, with "Por cercanía" disabled and a hint to turn on the location. The
+  list shows no distances and is newest first, or in the order chosen ("Más
+  antiguas"); the distance and order chosen come back with the position.
+  "Aplicar" reloads the list from the first artwork; closing the sheet keeps
+  the list as it was; "Limpiar" resets only the sections the sheet offers. The
+  button shows how many of them differ from their defaults. The artist list is
+  read page by page until the whole catalogue is in. An empty list offers
+  "Limpiar filtros" when a choice differs, or "Ampliar búsqueda" when a
+  distance is applied, besides "Actualizar", and says why it is empty.
 - **Refresh the feed by hand** (`optimizar-rendimiento-list-graffitis-mobile`,
   2026-12-26). Dragging down on the first artwork asks for the listing again
   from page 1. The artworks on screen stay, under a spinner, until the response
@@ -87,6 +78,13 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
   entry. With this, the production APK can be pointed at a backend on the
   developer's machine, and the `lan` build is kept only for the cleartext
   whitelist and the `http` page scheme that live in the Android project.
+
+### Fixed
+- **A request too large** is told apart from a lost connection when the server
+  says so.
+- **Swiping the feed with a mouse.** The photo started a native image drag, so
+  no swipe ever finished. It can no longer be dragged, and neither can the
+  artist link, where a swipe starting on it had the same problem.
 
 ### Security
 - **Production dependencies patched**: Angular packages moved to 21.2.28,
