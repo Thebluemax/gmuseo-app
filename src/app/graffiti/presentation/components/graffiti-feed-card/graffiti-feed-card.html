@@ -1,0 +1,32 @@
+<article class="feed-card">
+  <div class="feed-card__carousel" #carousel (scroll)="onScroll()">
+    @for (photo of photos(); track photo.id) {
+      <div class="feed-card__slide">
+        <img
+          class="feed-card__img"
+          [src]="photo.files.md"
+          alt="Graffiti"
+          draggable="false"
+          (load)="markLoaded(photo.id)"
+          (error)="markFailed(photo.id)" />
+        @if (statusOf(photo.id) === 'error') {
+          <span class="feed-card__notice" role="alert">No se pudo cargar la foto.</span>
+        } @else if (statusOf(photo.id) === null) {
+          <span class="feed-card__notice feed-card__notice--loading" role="status">Cargando foto…</span>
+        }
+      </div>
+    } @empty {
+      <div class="feed-card__slide feed-card__slide--empty">
+        <span class="feed-card__empty-label">Sin foto todavía</span>
+      </div>
+    }
+  </div>
+
+  @if (dots().length > 1) {
+    <div class="feed-card__dots">
+      @for (dot of dots(); track dot) {
+        <span class="feed-card__dot" [class.feed-card__dot--active]="dot === index()"></span>
+      }
+    </div>
+  }
+</article>
