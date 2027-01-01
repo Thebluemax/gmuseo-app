@@ -677,6 +677,32 @@ describe('GraffitiPage', () => {
       expect(lastSort()).toBe('latest');
     });
 
+    it('says the graffiti was published but the feed did not load, when the reload fails', async () => {
+      await render([artwork('old')]);
+      execute.and.rejectWith(new Error('network'));
+      routeState = { createdId: 'new' };
+
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      expect(fixture.componentInstance.feed.error()).not.toBeNull();
+      expect(toastCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        message: 'Graffiti publicado, pero no pudimos cargar el feed. Actualizá para verlo.',
+        color: 'warning',
+      }));
+    });
+
+    it('says the graffiti was uploaded when the feed loads', async () => {
+      await render([artwork('old')]);
+      execute.and.resolveTo(listing([artwork('new'), artwork('old')]));
+      routeState = { createdId: 'new' };
+
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      expect(toastCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({ message: '¡Graffiti subido!', color: 'success' }));
+    });
+
     it('takes the id out of the state, so coming back to this entry does not repeat it', async () => {
       await render([artwork('old')]);
       execute.and.resolveTo(listing([artwork('new'), artwork('old')]));

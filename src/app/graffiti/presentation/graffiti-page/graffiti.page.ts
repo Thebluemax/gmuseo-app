@@ -150,11 +150,11 @@ export class GraffitiPage implements OnInit {
     await this.feed.loadFirst({ sort: 'latest' });
     // The new graffiti is first in the list: the list goes back to its top.
     void this.content()?.scrollToTop();
-    const toast = await this.toast.create({
-      message: '¡Graffiti subido!',
-      color: 'success',
-      duration: 4000,
-    });
+    // Published either way: when the list did not load, the notice says so.
+    const failed = this.feed.error() !== null;
+    const toast = await this.toast.create(failed
+      ? { message: 'Graffiti publicado, pero no pudimos cargar el feed. Actualizá para verlo.', color: 'warning', duration: 4000 }
+      : { message: '¡Graffiti subido!', color: 'success', duration: 4000 });
     await toast.present();
   }
 
