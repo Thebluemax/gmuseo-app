@@ -1,6 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Graffiti } from '../../domain/models/graffiti.model';
-import { GraffitiFilters } from '../../domain/models/graffiti-filters.model';
+import { GraffitiFilters, GraffitiSort } from '../../domain/models/graffiti-filters.model';
 import { defaultFeedFilters, effectiveSort, FeedFilters } from '../../domain/models/feed-filters.model';
 import { LoadGraffitiListUseCase } from '../usecases/load-graffiti-list.usecase';
 import { GeolocationPort } from '../../../shared/domain/ports/geolocation.port';
@@ -62,6 +62,12 @@ export class GraffitiFeedService {
 
   private page = 0;
   private lastPage: number | null = null;
+  /**
+   * The order of the list on screen when it is not the chosen one: set by
+   * `loadFirst({ sort })` and kept by the pages of that list. `null` is the
+   * chosen order. Cleared by a refresh and by applying filters.
+   */
+  private sortOverride: GraffitiSort | null = null;
   /** Changes when a list starts over, so a page requested before it is dropped. */
   private generation = 0;
   /** A next page was skipped or dropped by a refresh; owed if that refresh fails. */
@@ -76,6 +82,7 @@ export class GraffitiFeedService {
     this.page = 0;
     this.lastPage = null;
     this.nextPending = false;
+    if (options.sort !== undefined) this.sortOverride = options.sort;
     // A list that starts over is not the refresh that failed before it.
     this.refreshError.set(null);
     await this.loadPage(1, true, options.emptyOnFailure ?? false);
@@ -89,7 +96,8 @@ export class GraffitiFeedService {
    */
   async applyFilters(filters: FeedFilters, options: FirstPageOptions = {}): Promise<void> {
     this.filters.set(filters);
-    await this.loadFirst(options);
+    // A new list of the chosen filters is in the chosen order.
+    await this.loadFirst({ ...options, sort: null });
     if (this.error() === null) this.revision.update((n) => n + 1);
   }
 
@@ -138,12 +146,14 @@ export class GraffitiFeedService {
     try {
       // The position has its own wait (the device's); the 10 seconds cover the request only.
       await this.locate();
-      const res = await withTimeout(this.requestPage(1), GraffitiFeedService.REFRESH_TIMEOUT_MS);
+      // A refresh is in the chosen order: the one-off order of a publish ends here.
+      const res = await withTimeout(this.requestPage(1, null), GraffitiFeedService.REFRESH_TIMEOUT_MS);
       // Filters applied meanwhile start a list of their own: this answer is stale.
       if (generation !== this.generation) {
         this.refreshing.set(false);
         return;
       }
+      this.sortOverride = null;
       this.items.set(res.data);
       this.page = 1;
       this.lastPage = res.meta.last_page;
@@ -180,15 +190,16 @@ export class GraffitiFeedService {
     }
   }
 
-  private requestPage(page: number) {
-    return this.loadList.execute({ ...this.query(), page, perPage: GraffitiFeedService.PAGE_SIZE });
+  /** A page of the list on screen, in its order: the one-off order unless `sort` says otherwise. */
+  private requestPage(page: number, sort: GraffitiSort | null = this.sortOverride) {
+    return this.loadList.execute({ ...this.query(sort), page, perPage: GraffitiFeedService.PAGE_SIZE });
   }
 
   /** The filters the API gets, from what the list applies and the position it was read from. */
-  private query(): GraffitiFilters {
+  private query(sort: GraffitiSort | null): GraffitiFilters {
     const applied = this.applied();
     const position = this.position();
-    const query: GraffitiFilters = { sort: applied.sort };
+    const query: GraffitiFilters = { sort: sort ?? applied.sort };
     if (applied.category.length) query.category = applied.category;
     if (applied.artist.length) query.artist = applied.artist;
     if (position) {
@@ -233,6 +244,12 @@ export class GraffitiFeedService {
 /** How a list's first page is loaded. `emptyOnFailure`: a failure empties the list (only "Aplicar" does). */
 export interface FirstPageOptions {
   emptyOnFailure?: boolean;
+  /**
+   * The order of this list when it is not the chosen one (`latest` after a
+   * publish). `null` chooses the chosen order again; absent keeps the one the
+   * list has.
+   */
+  sort?: GraffitiSort | null;
 }
 
 /**

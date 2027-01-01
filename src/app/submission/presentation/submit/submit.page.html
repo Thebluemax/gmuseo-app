@@ -150,10 +150,13 @@
       <ion-note class="hint submit__missing">Falta: {{ missing().join(', ') }}.</ion-note>
     }
 
-    @if (progress()) {
-      <div class="submit__progress">
-        <ion-progress-bar [value]="progressRatio()" aria-label="Progreso de subida"></ion-progress-bar>
-        <ion-note>{{ progressLabel() }}</ion-note>
+    @if (submitting()) {
+      <div class="submit__publishing" role="dialog" aria-modal="true" aria-labelledby="submit-publishing-title">
+        <div class="submit__publishing-card">
+          <h2 id="submit-publishing-title" class="submit__publishing-title">Publicando…</h2>
+          <ion-progress-bar [value]="progressRatio()" aria-label="Progreso de subida"></ion-progress-bar>
+          <ion-note class="submit__progress" role="status">{{ phaseLabel() }}</ion-note>
+        </div>
       </div>
     }
 

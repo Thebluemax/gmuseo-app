@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
-import { ToastController } from '@ionic/angular/standalone';
+import { Platform, ToastController } from '@ionic/angular/standalone';
 
 import { SubmitPage } from './submit.page';
 import { SEARCH_DELAY_MS } from '../artist-picker/artist-picker.component';
@@ -25,6 +25,7 @@ import {
 import { CategoryRepository } from '../../../catalog/domain/category.repository';
 import { Category } from '../../../catalog/domain/category.model';
 import { AuthService } from '../../../auth/application/auth.service';
+import { PendingPublicationService } from '../../application/pending-publication.service';
 
 const CATEGORIES: Category[] = [
   { id: 'a20c46cf-596c-4481-a214-ec3f025b83a8', name: 'Muralismo', description: '' },
@@ -1305,45 +1306,90 @@ describe('SubmitPage', () => {
     });
   });
 
+  async function publishing(): Promise<{ done: Promise<void>; fail: (e: Error) => void }> {
+    await render();
+    await takePhotos(photo(1));
+    page.categoryId.set(CATEGORIES[0].id);
+    await confirmLocation();
+    await declare();
+    await goTo(3);
+    let fail!: (e: Error) => void;
+    let report!: UploadProgressListener;
+    spyOn(submissions, 'create').and.callFake((_g, _f, onProgress) => {
+      report = onProgress!;
+      return new Promise<string>((_, reject) => (fail = reject));
+    });
+    const done = page.submit();
+    submissions.onProgress = report;
+    await settle();
+    return { done, fail };
+  }
+
   describe('the progress of the upload', () => {
-    async function publishing(): Promise<{ done: Promise<void>; fail: (e: Error) => void }> {
-      await render();
-      await takePhotos(photo(1));
-      page.categoryId.set(CATEGORIES[0].id);
-      await confirmLocation();
-      await declare();
-      await goTo(3);
-      let fail!: (e: Error) => void;
-      let report!: UploadProgressListener;
-      spyOn(submissions, 'create').and.callFake((_g, _f, onProgress) => {
-        report = onProgress!;
-        return new Promise<string>((_, reject) => (fail = reject));
-      });
-      const done = page.submit();
-      submissions.onProgress = report;
-      await settle();
-      return { done, fail };
-    }
 
     function bar(): HTMLIonProgressBarElement | null {
       return el.querySelector('ion-progress-bar');
     }
 
-    it('shows the bytes sent over the total, then the wait for the server', async () => {
+    function dialog(): HTMLElement | null {
+      return el.querySelector('.submit__publishing');
+    }
+
+    /** The publish button, whatever it shows: its label becomes a spinner while publishing. */
+    function publishButtonDisabled(): boolean {
+      return (el.querySelector('.submit__publish') as HTMLIonButtonElement).disabled;
+    }
+
+    it('opens a "Publicando…" dialog with the bar, in the uploading phase, as soon as publishing starts', async () => {
       await publishing();
-      expect(bar()).toBeNull();
+
+      expect(dialog()).not.toBeNull();
+      expect(text('#submit-publishing-title')).toBe('Publicando…');
+      expect(page.phase()).toBe('uploading');
+      expect(bar()!.value).toBe(0);
+      expect(text('.submit__progress')).toBe('Subiendo fotos… 0 %');
+    });
+
+    it('fills the bar with the bytes sent over the total, and shows that percentage', async () => {
+      await publishing();
 
       submissions.onProgress!({ sent: 250, total: 1000 });
       await settle();
       expect(bar()!.value).toBe(0.25);
-      expect(text('.submit__progress')).toBe('Enviando… 25 %');
+      expect(text('.submit__progress')).toBe('Subiendo fotos… 25 %');
+
+      // The ratio, not the absolute bytes, decides the bar.
+      submissions.onProgress!({ sent: 1000, total: 4000 });
+      await settle();
+      expect(bar()!.value).toBe(0.25);
+      expect(text('.submit__progress')).toBe('Subiendo fotos… 25 %');
+    });
+
+    it('moves to the server wait once the whole body has left, with the bar full', async () => {
+      await publishing();
 
       submissions.onProgress!({ sent: 1000, total: 1000 });
       await settle();
-      expect(text('.submit__progress')).toBe('Enviado. Guardando…');
+
+      expect(page.phase()).toBe('processing');
+      expect(bar()!.value).toBe(1);
+      expect(text('.submit__progress')).toBe('Procesando en el servidor…');
     });
 
-    it('takes the bar away when it fails, says so and keeps what was chosen', async () => {
+    it('keeps publishing disabled in both phases, and for the whole wait', async () => {
+      await publishing();
+      expect(publishButtonDisabled()).toBeTrue();
+
+      submissions.onProgress!({ sent: 250, total: 1000 });
+      await settle();
+      expect(publishButtonDisabled()).toBeTrue();
+
+      submissions.onProgress!({ sent: 1000, total: 1000 });
+      await settle();
+      expect(publishButtonDisabled()).toBeTrue();
+    });
+
+    it('takes the dialog and its bar away when it fails, says so and keeps what was chosen', async () => {
       const { done, fail } = await publishing();
       submissions.onProgress!({ sent: 250, total: 1000 });
 
@@ -1351,10 +1397,188 @@ describe('SubmitPage', () => {
       await done;
       await settle();
 
+      expect(dialog()).toBeNull();
       expect(bar()).toBeNull();
       expect(text('.submit__error')).toContain('Revisá la conexión');
       expect(page.photos().length).toBe(1);
       expect(page.canSubmit()).toBeTrue();
+    });
+
+    it('takes the dialog away on a rejection too, with the reason and the selection', async () => {
+      const { done, fail } = await publishing();
+      submissions.onProgress!({ sent: 1000, total: 1000 });
+
+      fail(new ValidationError('La foto es demasiado grande.', {}));
+      await done;
+      await settle();
+
+      expect(dialog()).toBeNull();
+      expect(text('.submit__photos-error')).toBe('La foto es demasiado grande.');
+      expect(page.photos().length).toBe(1);
+    });
+  });
+
+  describe('the hand-off to the feed after publishing', () => {
+    it('leaves for the feed with the new id in the navigation state, not publishing any more', async () => {
+      // The exit guard reads `submitting()` when the route is left: it must be off by then.
+      let publishingWhenLeaving: boolean | undefined;
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.callFake(async () => {
+        publishingWhenLeaving = page.submitting();
+        return true;
+      });
+      spyOnProperty(TestBed.inject(Router), 'url', 'get').and.returnValue('/tabs/submit');
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+
+      await page.submit();
+
+      expect(navigate).toHaveBeenCalledOnceWith(
+        ['/tabs/catalog'],
+        { state: { createdId: 'a20c46cf-836b-42d8-9a96-67189aa8490f' } }
+      );
+      expect(publishingWhenLeaving).toBeFalse();
+      expect(page.submitting()).toBeFalse();
+    });
+
+    it('does not take the person away when they went to another tab, and marks the feed for the notice', async () => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      const pending = TestBed.inject(PendingPublicationService);
+      spyOn(pending, 'mark').and.callThrough();
+      const toastCreate = spyOn(TestBed.inject(ToastController), 'create');
+      spyOnProperty(TestBed.inject(Router), 'url', 'get').and.returnValue('/tabs/categories');
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+
+      await page.submit();
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(pending.mark).toHaveBeenCalled();
+      expect(toastCreate).not.toHaveBeenCalled();
+      expect(page.submitting()).toBeFalse();
+    });
+
+    it('a publication that ends while the server is processing, after the person left, is marked the same way', async () => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      const pending = TestBed.inject(PendingPublicationService);
+      spyOn(pending, 'mark').and.callThrough();
+      spyOnProperty(TestBed.inject(Router), 'url', 'get').and.returnValue('/tabs/categories');
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+      await goTo(3);
+      let report!: UploadProgressListener;
+      let finish!: (id: string) => void;
+      spyOn(submissions, 'create').and.callFake((_g, _f, onProgress) => {
+        report = onProgress!;
+        return new Promise<string>((resolve) => (finish = resolve));
+      });
+      const publishingNow = page.submit();
+      report({ sent: 1000, total: 1000 });
+      await settle();
+      expect(page.phase()).toBe('processing');
+
+      finish('new-id');
+      await publishingNow;
+
+      expect(pending.mark).toHaveBeenCalledTimes(1);
+      expect(navigate).not.toHaveBeenCalled();
+      expect(page.submitting()).toBeFalse();
+    });
+
+    it('stays on the form when the server refuses, and does not leave', async () => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+      submissions.failure = new ValidationError('Rechazado.', {});
+
+      await page.submit();
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(page.photos().length).toBe(1);
+    });
+
+  });
+
+  describe('the hardware back button', () => {
+    let nextHandler: jasmine.Spy;
+
+    beforeEach(() => {
+      nextHandler = jasmine.createSpy('processNextHandler');
+    });
+
+    /** The press as Ionic hands it to its handlers: the one with the highest priority first. */
+    function pressBack(): void {
+      TestBed.inject(Platform).backButton.next({
+        register: (_priority: number, handler: (next: () => void) => void) => handler(nextHandler),
+      });
+    }
+
+    it('leaves through the router while the upload is under way, so the exit guard asks', async () => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      const { done, fail } = await publishing();
+      page.ionViewWillEnter();
+      submissions.onProgress!({ sent: 250, total: 1000 });
+
+      pressBack();
+      await settle();
+
+      expect(navigate).toHaveBeenCalledOnceWith(['/tabs/catalog']);
+      expect(nextHandler).not.toHaveBeenCalled();
+      fail(new NetworkError());
+      await done;
+    });
+
+    it('leaves through the router while the server is processing, too', async () => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      const { done, fail } = await publishing();
+      page.ionViewWillEnter();
+      submissions.onProgress!({ sent: 1000, total: 1000 });
+
+      pressBack();
+      await settle();
+
+      expect(page.phase()).toBe('processing');
+      expect(navigate).toHaveBeenCalledOnceWith(['/tabs/catalog']);
+      expect(nextHandler).not.toHaveBeenCalled();
+      fail(new NetworkError());
+      await done;
+    });
+
+    it('lets Ionic have the press when nothing is being published', async () => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      await render();
+      page.ionViewWillEnter();
+
+      pressBack();
+
+      expect(nextHandler).toHaveBeenCalledTimes(1);
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('is not taken any more once the page is left', async () => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      const { done, fail } = await publishing();
+      page.ionViewWillEnter();
+      page.ionViewWillLeave();
+
+      pressBack();
+
+      // Nothing of this page takes the press any more: it goes on to whatever is on screen.
+      expect(navigate).not.toHaveBeenCalled();
+      expect(nextHandler).not.toHaveBeenCalled();
+      fail(new NetworkError());
+      await done;
     });
   });
 

@@ -1,15 +1,18 @@
+import { Location } from '@angular/common';
 import {
   Component, computed, effect, inject, OnInit, untracked, viewChild,
 } from '@angular/core';
 import {
   IonButton, IonContent, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonRefresher,
   IonRefresherContent, IonSpinner, InfiniteScrollCustomEvent, ModalController, RefresherCustomEvent,
+  ToastController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { refreshOutline } from 'ionicons/icons';
 import { CategoryService } from '../../../catalog/application/category.service';
 import { LocationFailure } from '../../../shared/domain/geolocation.model';
 import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
+import { PendingPublicationService } from '../../../submission/application/pending-publication.service';
 import {
   activeFilterCount, FeedFilters, resetOffered, withoutDistance,
 } from '../../domain/models/feed-filters.model';
@@ -49,6 +52,11 @@ export class GraffitiPage implements OnInit {
   readonly appName = environment.appName;
   private categoryService = inject(CategoryService);
   private modals = inject(ModalController);
+  private toast = inject(ToastController);
+  private location = inject(Location);
+  private pendingPublication = inject(PendingPublicationService);
+  /** Whether this page is the one on screen: between its enter and its leave. */
+  private onScreen = false;
 
   private content = viewChild(IonContent);
 
@@ -89,11 +97,65 @@ export class GraffitiPage implements OnInit {
       if (this.feed.revision() === 0) return;
       untracked(() => void this.content()?.scrollToTop());
     });
+
+    // A publication that ends while the feed is on screen is taken at once; one
+    // that ends while the person is elsewhere waits for the next visit.
+    effect(() => {
+      if (!this.pendingPublication.pending()) return;
+      untracked(() => {
+        if (!this.onScreen) return;
+        this.pendingPublication.take();
+        void this.startOver();
+      });
+    });
   }
 
   ngOnInit(): void {
     void this.feed.loadFirst();
     void this.categoryService.loadList();
+  }
+
+  /**
+   * Ionic keeps this page alive, so `ngOnInit` does not run again on the way
+   * back from the form. A graffiti just published comes in the navigation state:
+   * the list starts over, the new one is first, and the notice is shown once it is there.
+   */
+  ionViewWillEnter(): void {
+    this.onScreen = true;
+    const published = this.takeCreatedId() !== null;
+    // Published after the person left the form, while they were elsewhere.
+    const elsewhere = this.pendingPublication.take();
+    if (published || elsewhere) void this.startOver();
+  }
+
+  ionViewWillLeave(): void {
+    this.onScreen = false;
+  }
+
+  /** Reads the id the form sent, and removes it so returning to this entry does not repeat it. */
+  private takeCreatedId(): string | null {
+    const state = (this.location.getState() ?? {}) as Record<string, unknown>;
+    const createdId = typeof state['createdId'] === 'string' ? state['createdId'] : null;
+    if (createdId === null) return null;
+    const rest = { ...state };
+    delete rest['createdId'];
+    this.location.replaceState(this.location.path(), '', rest);
+    return createdId;
+  }
+
+  /** The list from its first page, at its top, then the notice that a graffiti was published. */
+  private async startOver(): Promise<void> {
+    // The new graffiti is the most recent: this list is in recent order, once.
+    // The chosen order comes back with the next refresh or filter change.
+    await this.feed.loadFirst({ sort: 'latest' });
+    // The new graffiti is first in the list: the list goes back to its top.
+    void this.content()?.scrollToTop();
+    const toast = await this.toast.create({
+      message: '¡Graffiti subido!',
+      color: 'success',
+      duration: 4000,
+    });
+    await toast.present();
   }
 
   categoryName(id: string): string | null {

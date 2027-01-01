@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { ModalController, provideIonicAngular } from '@ionic/angular/standalone';
+import { Location } from '@angular/common';
+import { ModalController, provideIonicAngular, ToastController } from '@ionic/angular/standalone';
 
 import { GraffitiPage } from './graffiti.page';
 import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
@@ -11,6 +12,7 @@ import { Graffiti } from '../../domain/models/graffiti.model';
 import { Coordinates, LocationError } from '../../../shared/domain/geolocation.model';
 import { defaultFeedFilters, FeedFilters } from '../../domain/models/feed-filters.model';
 import { GraffitiFiltersSheetComponent } from '../graffiti-filters-sheet/graffiti-filters-sheet';
+import { PendingPublicationService } from '../../../submission/application/pending-publication.service';
 
 const artwork = (id: string): Graffiti => ({
   id, category: 'c', artist: null, latitude: 40.4168, longitude: -3.7038, createdAt: null,
@@ -32,6 +34,10 @@ function fakeDevice(answer: () => Promise<Coordinates> = () => Promise.resolve({
 }
 
 let lastDevice: FakeDevice;
+
+/** The navigation state of this history entry, as the form left it (`createdId` when published). */
+let routeState: Record<string, unknown> | null;
+let toastCreate: jasmine.Spy;
 
 /** What the filters sheet answers when it is dismissed: `apply` with the choices, or nothing. */
 let sheetAnswer: { data: FeedFilters | null; role: string };
@@ -65,6 +71,8 @@ describe('GraffitiPage', () => {
       onDidDismiss: () => Promise.resolve(sheetAnswer),
     }));
     execute = jasmine.createSpy('execute').and.resolveTo(listing(data, last));
+    routeState = null;
+    toastCreate = jasmine.createSpy('create').and.resolveTo({ present: () => Promise.resolve() });
     TestBed.configureTestingModule({
       imports: [GraffitiPage],
       providers: [
@@ -75,6 +83,17 @@ describe('GraffitiPage', () => {
         {
           provide: ModalController,
           useValue: { create: modalCreate },
+        },
+        { provide: ToastController, useValue: { create: toastCreate } },
+        {
+          provide: Location,
+          useValue: {
+            getState: () => routeState,
+            path: () => '/tabs/catalog',
+            replaceState: (_path: string, _query: string, state: Record<string, unknown>) => {
+              routeState = state;
+            },
+          },
         },
       ],
     });
@@ -505,6 +524,172 @@ describe('GraffitiPage', () => {
       await render([artwork('g1')]);
 
       expect(notice()).toBeNull();
+    });
+  });
+
+  describe('coming back from the form with a published graffiti', () => {
+    const shownNotice = () => toastCreate.calls.count() > 0;
+
+    it('loads the first page again and shows the new graffiti first', async () => {
+      await render([artwork('old')]);
+      execute.and.resolveTo(listing([artwork('new'), artwork('old')]));
+      routeState = { createdId: 'new' };
+
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      expect(execute).toHaveBeenCalledTimes(2);
+      expect(fixture.componentInstance.feed.items().map((g) => g.id)).toEqual(['new', 'old']);
+    });
+
+    it('shows the notice only once the new graffiti is in the list, for 4 seconds', async () => {
+      await render([artwork('old')]);
+      execute.and.resolveTo(listing([artwork('new'), artwork('old')]));
+      let inListWhenShown: string[] = [];
+      toastCreate.and.callFake(async () => {
+        inListWhenShown = fixture.componentInstance.feed.items().map((g) => g.id);
+        return { present: () => Promise.resolve() };
+      });
+      routeState = { createdId: 'new' };
+
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      expect(toastCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+        message: '¡Graffiti subido!',
+        duration: 4000,
+      }));
+      expect(inListWhenShown).toContain('new');
+    });
+
+    it('does nothing on an ordinary return: no request and no notice', async () => {
+      await render([artwork('old')]);
+      routeState = null;
+
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      expect(execute).toHaveBeenCalledTimes(1);
+      expect(shownNotice()).toBeFalse();
+    });
+
+    it('shows the notice on the next visit when the publication ended while the person was elsewhere', async () => {
+      await render([artwork('old')]);
+      execute.and.resolveTo(listing([artwork('new'), artwork('old')]));
+      TestBed.inject(PendingPublicationService).mark();
+
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      expect(execute).toHaveBeenCalledTimes(2);
+      expect(fixture.componentInstance.feed.items().map((g) => g.id)).toEqual(['new', 'old']);
+      expect(toastCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({ message: '¡Graffiti subido!', duration: 4000 }));
+      expect(TestBed.inject(PendingPublicationService).pending()).toBeFalse();
+    });
+
+    it('takes a publication that ends while the feed is on screen, at once', async () => {
+      await render([artwork('old')]);
+      execute.and.resolveTo(listing([artwork('new'), artwork('old')]));
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      TestBed.inject(PendingPublicationService).mark();
+      fixture.detectChanges();
+      await settle();
+
+      expect(lastSort()).toBe('latest');
+      expect(fixture.componentInstance.feed.items().map((g) => g.id)).toEqual(['new', 'old']);
+      expect(toastCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for the next visit when the publication ends while the person is elsewhere', async () => {
+      await render([artwork('old')]);
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+      fixture.componentInstance.ionViewWillLeave();
+      const requests = execute.calls.count();
+
+      TestBed.inject(PendingPublicationService).mark();
+      fixture.detectChanges();
+      await settle();
+
+      expect(execute.calls.count()).toBe(requests);
+      expect(toastCreate).not.toHaveBeenCalled();
+      expect(TestBed.inject(PendingPublicationService).pending()).toBeTrue();
+
+      execute.and.resolveTo(listing([artwork('new'), artwork('old')]));
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      expect(lastSort()).toBe('latest');
+      expect(toastCreate).toHaveBeenCalledTimes(1);
+    });
+
+    /** The order the last request to the API asked for: the query as it leaves the feed. */
+    const lastSort = () => execute.calls.mostRecent().args[0].sort;
+
+    it('asks the API for the most recent order after a publish, on the first page and the next ones', async () => {
+      await render([artwork('old')], 2);
+      expect(lastSort()).toBe('nearest');
+      routeState = { createdId: 'new' };
+
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+      expect(lastSort()).toBe('latest');
+
+      await fixture.componentInstance.feed.loadNext();
+      expect(execute.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({ sort: 'latest', page: 2 }));
+    });
+
+    it('keeps the chosen order in the filters, and asks for it again on the next refresh', async () => {
+      await render([artwork('old')], 2);
+      routeState = { createdId: 'new' };
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      fixture.componentInstance.onRefresh();
+      await settle();
+
+      expect(lastSort()).toBe('nearest');
+      expect(fixture.componentInstance.feed.filters().sort).toBe('nearest');
+    });
+
+    it('asks for the chosen order when the filters are applied after a publish', async () => {
+      await render([artwork('old')], 2);
+      routeState = { createdId: 'new' };
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+      const feed = fixture.componentInstance.feed;
+
+      await feed.applyFilters({ ...feed.filters(), category: ['c'] });
+
+      expect(lastSort()).toBe('nearest');
+      expect(feed.filters().category).toEqual(['c']);
+    });
+
+    it('asks for the most recent order when it was published while the person was elsewhere', async () => {
+      await render([artwork('old')], 2);
+      TestBed.inject(PendingPublicationService).mark();
+
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      expect(lastSort()).toBe('latest');
+    });
+
+    it('takes the id out of the state, so coming back to this entry does not repeat it', async () => {
+      await render([artwork('old')]);
+      execute.and.resolveTo(listing([artwork('new'), artwork('old')]));
+      routeState = { createdId: 'new', navigationId: 7 };
+
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      expect(routeState).toEqual({ navigationId: 7 });
+      expect(execute).toHaveBeenCalledTimes(2);
+      expect(toastCreate).toHaveBeenCalledTimes(1);
     });
   });
 
