@@ -20,6 +20,7 @@ import {
 import { AltaV1Store } from '../../domain/alta-v1.store';
 import { SubmissionRepository, UploadProgress } from '../../domain/submission.repository';
 import { CreateGraffitiUseCase } from '../../application/create-graffiti.usecase';
+import { PendingPublicationService } from '../../application/pending-publication.service';
 import { LocationMapComponent, MapChange, MapView } from '../location-map/location-map.component';
 import { AddressSearchComponent } from '../address-search/address-search.component';
 import { ArtistPickerComponent } from '../artist-picker/artist-picker.component';
@@ -76,6 +77,7 @@ export class SubmitPage implements OnInit {
   private router = inject(Router);
   private auth = inject(AuthService);
   private toast = inject(ToastController);
+  private pendingPublication = inject(PendingPublicationService);
   readonly categoryService = inject(CategoryService);
 
   readonly limits = UPLOAD_LIMITS;
@@ -453,8 +455,15 @@ export class SubmitPage implements OnInit {
     // ask. This same instance is what the next new graffiti opens on.
     this.endUpload();
     this.reset();
-    // The feed shows the new graffiti first and says so (GraffitiPage reads it).
-    void this.router.navigate(['/tabs/catalog'], { state: { createdId } });
+    if (this.router.url.startsWith('/tabs/submit')) {
+      // Still on the form: the feed opens with the new graffiti first and says so.
+      void this.router.navigate(['/tabs/catalog'], { state: { createdId } });
+      return;
+    }
+    // Elsewhere, the person is not taken away: the feed starts over on its next
+    // visit, and the notice is said here.
+    this.pendingPublication.mark();
+    await this.showToast('¡Graffiti subido!', 4000);
   }
 
   /** The upload is over, whatever its answer. */
@@ -500,8 +509,8 @@ export class SubmitPage implements OnInit {
     this.error.set(null);
   }
 
-  private async showToast(message: string): Promise<void> {
-    const toast = await this.toast.create({ message, color: 'success', duration: 2500 });
+  private async showToast(message: string, duration = 2500): Promise<void> {
+    const toast = await this.toast.create({ message, color: 'success', duration });
     await toast.present();
   }
 }

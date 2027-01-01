@@ -12,6 +12,7 @@ import { Graffiti } from '../../domain/models/graffiti.model';
 import { Coordinates, LocationError } from '../../../shared/domain/geolocation.model';
 import { defaultFeedFilters, FeedFilters } from '../../domain/models/feed-filters.model';
 import { GraffitiFiltersSheetComponent } from '../graffiti-filters-sheet/graffiti-filters-sheet';
+import { PendingPublicationService } from '../../../submission/application/pending-publication.service';
 
 const artwork = (id: string): Graffiti => ({
   id, category: 'c', artist: null, latitude: 40.4168, longitude: -3.7038, createdAt: null,
@@ -570,6 +571,21 @@ describe('GraffitiPage', () => {
 
       expect(execute).toHaveBeenCalledTimes(1);
       expect(shownNotice()).toBeFalse();
+    });
+
+    it('reloads from the top, without a notice, when it was published while the person was elsewhere', async () => {
+      await render([artwork('old')]);
+      execute.and.resolveTo(listing([artwork('new'), artwork('old')]));
+      TestBed.inject(PendingPublicationService).mark();
+
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      expect(execute).toHaveBeenCalledTimes(2);
+      expect(fixture.componentInstance.feed.items().map((g) => g.id)).toEqual(['new', 'old']);
+      expect(toastCreate).not.toHaveBeenCalled();
     });
 
     it('takes the id out of the state, so coming back to this entry does not repeat it', async () => {

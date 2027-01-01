@@ -12,6 +12,7 @@ import { refreshOutline } from 'ionicons/icons';
 import { CategoryService } from '../../../catalog/application/category.service';
 import { LocationFailure } from '../../../shared/domain/geolocation.model';
 import { GraffitiFeedService } from '../../application/services/graffiti-feed.service';
+import { PendingPublicationService } from '../../../submission/application/pending-publication.service';
 import {
   activeFilterCount, FeedFilters, resetOffered, withoutDistance,
 } from '../../domain/models/feed-filters.model';
@@ -53,6 +54,7 @@ export class GraffitiPage implements OnInit {
   private modals = inject(ModalController);
   private toast = inject(ToastController);
   private location = inject(Location);
+  private pendingPublication = inject(PendingPublicationService);
 
   private content = viewChild(IonContent);
 
@@ -106,7 +108,11 @@ export class GraffitiPage implements OnInit {
    * the list starts over, the new one is first, and the notice is shown once it is there.
    */
   ionViewWillEnter(): void {
-    if (this.takeCreatedId()) void this.showPublished();
+    const withNotice = this.takeCreatedId() !== null;
+    // Published while the person was elsewhere: the list is out of date, and
+    // the notice was already said there.
+    const elsewhere = this.pendingPublication.take();
+    if (withNotice || elsewhere) void this.startOver(withNotice);
   }
 
   /** Reads the id the form sent, and removes it so returning to this entry does not repeat it. */
@@ -120,11 +126,12 @@ export class GraffitiPage implements OnInit {
     return createdId;
   }
 
-  /** After the first page is in: the notice goes on top of the new graffiti. */
-  private async showPublished(): Promise<void> {
+  /** The list from its first page, at its top; with `withNotice`, the notice once it is loaded. */
+  private async startOver(withNotice: boolean): Promise<void> {
     await this.feed.loadFirst();
     // The new graffiti is first in the list: the list goes back to its top.
     void this.content()?.scrollToTop();
+    if (!withNotice) return;
     const toast = await this.toast.create({
       message: '¡Graffiti subido!',
       color: 'success',

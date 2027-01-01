@@ -25,6 +25,7 @@ import {
 import { CategoryRepository } from '../../../catalog/domain/category.repository';
 import { Category } from '../../../catalog/domain/category.model';
 import { AuthService } from '../../../auth/application/auth.service';
+import { PendingPublicationService } from '../../application/pending-publication.service';
 
 const CATEGORIES: Category[] = [
   { id: 'a20c46cf-596c-4481-a214-ec3f025b83a8', name: 'Muralismo', description: '' },
@@ -1424,6 +1425,7 @@ describe('SubmitPage', () => {
         publishingWhenLeaving = page.submitting();
         return true;
       });
+      spyOnProperty(TestBed.inject(Router), 'url', 'get').and.returnValue('/tabs/submit');
       await render();
       await takePhotos(photo(1));
       page.categoryId.set(CATEGORIES[0].id);
@@ -1437,6 +1439,27 @@ describe('SubmitPage', () => {
         { state: { createdId: 'a20c46cf-836b-42d8-9a96-67189aa8490f' } }
       );
       expect(publishingWhenLeaving).toBeFalse();
+      expect(page.submitting()).toBeFalse();
+    });
+
+    it('does not take the person away when they went to another tab, but says it and marks the feed', async () => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      const pending = TestBed.inject(PendingPublicationService);
+      spyOn(pending, 'mark').and.callThrough();
+      const toastCreate = spyOn(TestBed.inject(ToastController), 'create')
+        .and.resolveTo({ present: () => Promise.resolve() } as unknown as HTMLIonToastElement);
+      spyOnProperty(TestBed.inject(Router), 'url', 'get').and.returnValue('/tabs/categories');
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+
+      await page.submit();
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(pending.mark).toHaveBeenCalled();
+      expect(toastCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({ message: '¡Graffiti subido!', duration: 4000 }));
       expect(page.submitting()).toBeFalse();
     });
 
