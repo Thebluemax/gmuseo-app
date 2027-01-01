@@ -27,6 +27,10 @@ export async function confirmLeave(form: PublishingForm, alerts: AlertController
   return role === 'leave';
 }
 
-/** On the route of the form: the back button and the form's own exits all pass through it. */
+/**
+ * On the route of the form: every navigation away from it passes through here.
+ * The hardware back button of a tab root does not navigate, so SubmitPage asks
+ * for that one itself (ionViewWillEnter) and then leaves through the router.
+ */
 export const submitInProgressGuard: CanDeactivateFn<PublishingForm> = (form) =>
   confirmLeave(form, inject(AlertController));

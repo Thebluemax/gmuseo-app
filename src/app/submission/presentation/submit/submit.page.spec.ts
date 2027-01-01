@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideZonelessChangeDetection } from '@angular/core';
 import { provideRouter, Router } from '@angular/router';
-import { ToastController } from '@ionic/angular/standalone';
+import { Platform, ToastController } from '@ionic/angular/standalone';
 
 import { SubmitPage } from './submit.page';
 import { SEARCH_DELAY_MS } from '../artist-picker/artist-picker.component';
@@ -1306,25 +1306,26 @@ describe('SubmitPage', () => {
     });
   });
 
+  async function publishing(): Promise<{ done: Promise<void>; fail: (e: Error) => void }> {
+    await render();
+    await takePhotos(photo(1));
+    page.categoryId.set(CATEGORIES[0].id);
+    await confirmLocation();
+    await declare();
+    await goTo(3);
+    let fail!: (e: Error) => void;
+    let report!: UploadProgressListener;
+    spyOn(submissions, 'create').and.callFake((_g, _f, onProgress) => {
+      report = onProgress!;
+      return new Promise<string>((_, reject) => (fail = reject));
+    });
+    const done = page.submit();
+    submissions.onProgress = report;
+    await settle();
+    return { done, fail };
+  }
+
   describe('the progress of the upload', () => {
-    async function publishing(): Promise<{ done: Promise<void>; fail: (e: Error) => void }> {
-      await render();
-      await takePhotos(photo(1));
-      page.categoryId.set(CATEGORIES[0].id);
-      await confirmLocation();
-      await declare();
-      await goTo(3);
-      let fail!: (e: Error) => void;
-      let report!: UploadProgressListener;
-      spyOn(submissions, 'create').and.callFake((_g, _f, onProgress) => {
-        report = onProgress!;
-        return new Promise<string>((_, reject) => (fail = reject));
-      });
-      const done = page.submit();
-      submissions.onProgress = report;
-      await settle();
-      return { done, fail };
-    }
 
     function bar(): HTMLIonProgressBarElement | null {
       return el.querySelector('ion-progress-bar');
@@ -1478,6 +1479,78 @@ describe('SubmitPage', () => {
       expect(page.photos().length).toBe(1);
     });
 
+  });
+
+  describe('the hardware back button', () => {
+    let nextHandler: jasmine.Spy;
+
+    beforeEach(() => {
+      nextHandler = jasmine.createSpy('processNextHandler');
+    });
+
+    /** The press as Ionic hands it to its handlers: the one with the highest priority first. */
+    function pressBack(): void {
+      TestBed.inject(Platform).backButton.next({
+        register: (_priority: number, handler: (next: () => void) => void) => handler(nextHandler),
+      });
+    }
+
+    it('leaves through the router while the upload is under way, so the exit guard asks', async () => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      const { done, fail } = await publishing();
+      page.ionViewWillEnter();
+      submissions.onProgress!({ sent: 250, total: 1000 });
+
+      pressBack();
+      await settle();
+
+      expect(navigate).toHaveBeenCalledOnceWith(['/tabs/catalog']);
+      expect(nextHandler).not.toHaveBeenCalled();
+      fail(new NetworkError());
+      await done;
+    });
+
+    it('leaves through the router while the server is processing, too', async () => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      const { done, fail } = await publishing();
+      page.ionViewWillEnter();
+      submissions.onProgress!({ sent: 1000, total: 1000 });
+
+      pressBack();
+      await settle();
+
+      expect(page.phase()).toBe('processing');
+      expect(navigate).toHaveBeenCalledOnceWith(['/tabs/catalog']);
+      expect(nextHandler).not.toHaveBeenCalled();
+      fail(new NetworkError());
+      await done;
+    });
+
+    it('lets Ionic have the press when nothing is being published', async () => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      await render();
+      page.ionViewWillEnter();
+
+      pressBack();
+
+      expect(nextHandler).toHaveBeenCalledTimes(1);
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('is not taken any more once the page is left', async () => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      const { done, fail } = await publishing();
+      page.ionViewWillEnter();
+      page.ionViewWillLeave();
+
+      pressBack();
+
+      // Nothing of this page takes the press any more: it goes on to whatever is on screen.
+      expect(navigate).not.toHaveBeenCalled();
+      expect(nextHandler).not.toHaveBeenCalled();
+      fail(new NetworkError());
+      await done;
+    });
   });
 
   describe('a 422 from the new API', () => {

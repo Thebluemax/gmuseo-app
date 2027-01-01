@@ -4,8 +4,9 @@ import { Router, RouterLink } from '@angular/router';
 import {
   IonContent, IonItem, IonSelect, IonSelectOption,
   IonButton, IonIcon, IonText, IonSpinner, IonNote, IonProgressBar, IonCheckbox,
-  ToastController,
+  Platform, ToastController,
 } from '@ionic/angular/standalone';
+import { Subscription } from 'rxjs';
 import { addIcons } from 'ionicons';
 import { cameraOutline, imagesOutline, locationOutline, closeOutline, arrowBackOutline } from 'ionicons/icons';
 import { CameraPort } from '../../domain/ports/camera.port';
@@ -78,6 +79,9 @@ export class SubmitPage implements OnInit {
   private auth = inject(AuthService);
   private toast = inject(ToastController);
   private pendingPublication = inject(PendingPublicationService);
+  private platform = inject(Platform);
+  /** The hardware back button, taken while this page is the one on screen. */
+  private backButton?: Subscription;
   readonly categoryService = inject(CategoryService);
 
   readonly limits = UPLOAD_LIMITS;
@@ -214,6 +218,17 @@ export class SubmitPage implements OnInit {
     // The server may have changed since: updated, rolled back, or another one.
     void this.checkApi();
     if (this.step() === 2) this.locateIfUnknown();
+    this.backButton ??= this.platform.backButton.subscribeWithPriority(10, (processNextHandler) => {
+      if (!this.submitting()) return processNextHandler();
+      // A tab root has no history to pop: the hardware back button never reaches
+      // the router, so the exit guard would not see it. Leaving goes through the router.
+      void this.leave();
+    });
+  }
+
+  ionViewWillLeave(): void {
+    this.backButton?.unsubscribe();
+    this.backButton = undefined;
   }
 
   /**

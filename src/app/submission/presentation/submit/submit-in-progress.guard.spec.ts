@@ -1,5 +1,7 @@
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, RouterStateSnapshot } from '@angular/router';
+import { ActivatedRouteSnapshot, provideRouter, Router, RouterStateSnapshot } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { AlertController } from '@ionic/angular/standalone';
 
 import { confirmLeave, PublishingForm, submitInProgressGuard } from './submit-in-progress.guard';
@@ -86,5 +88,56 @@ describe('confirmLeave', () => {
     await confirmLeave(form(true), alertsFake());
     await confirmLeave(form(true), alertsFake());
     expect(alertCreate).toHaveBeenCalledTimes(2);
+  });
+});
+
+/** The form on its route, publishing or not: only `submitting()` matters to the guard. */
+@Component({ template: '', standalone: true })
+class FormStubComponent {
+  readonly submitting = signal(true);
+}
+
+@Component({ template: '', standalone: true })
+class ElsewhereStubComponent {}
+
+describe('submitInProgressGuard on its route', () => {
+  beforeEach(() => {
+    dismissal = { role: 'stay' };
+    alertCreate = jasmine.createSpy('create').and.callFake(async () => ({
+      present: () => Promise.resolve(),
+      onDidDismiss: () => Promise.resolve(dismissal),
+    }));
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'submit', component: FormStubComponent, canDeactivate: [submitInProgressGuard] },
+          { path: 'catalog', component: ElsewhereStubComponent },
+        ]),
+        { provide: AlertController, useValue: { create: alertCreate } },
+      ],
+    });
+  });
+
+  it('asks when the route is left while the form is publishing, and stays on "seguir esperando"', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/submit', FormStubComponent);
+
+    const left = await TestBed.inject(Router).navigateByUrl('/catalog');
+
+    expect(alertCreate).toHaveBeenCalledTimes(1);
+    expect(left).toBeFalse();
+    expect(TestBed.inject(Router).url).toBe('/submit');
+  });
+
+  it('leaves when the person chooses "salir"', async () => {
+    dismissal = { role: 'leave' };
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/submit', FormStubComponent);
+
+    const left = await TestBed.inject(Router).navigateByUrl('/catalog');
+
+    expect(alertCreate).toHaveBeenCalledTimes(1);
+    expect(left).toBeTrue();
+    expect(TestBed.inject(Router).url).toBe('/catalog');
   });
 });
