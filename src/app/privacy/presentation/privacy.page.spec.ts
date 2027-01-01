@@ -57,7 +57,7 @@ describe('PrivacyPage', () => {
     const notice = (fixture.nativeElement as HTMLElement).querySelector('.gm-privacy-location');
     expect(notice?.textContent?.trim()).toBe(
       'Para mostrar graffitis cercanos, la app envía a GMuseo tu posición con cuatro decimales ' +
-      '(unos 11 metros de precisión). Esa posición queda en los registros del servidor. ' +
+      '(unos 11 metros de precisión). Esa posición se usa para calcular la lista y no se guarda en GMuseo. ' +
       'No la usamos para identificarte ni la compartimos con terceros.',
     );
   });
