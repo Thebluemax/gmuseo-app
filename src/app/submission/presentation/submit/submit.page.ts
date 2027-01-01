@@ -475,10 +475,9 @@ export class SubmitPage implements OnInit {
       void this.router.navigate(['/tabs/catalog'], { state: { createdId } });
       return;
     }
-    // Elsewhere, the person is not taken away: the feed starts over on its next
-    // visit, and the notice is said here.
+    // Elsewhere, the person is not taken away: the feed takes the publication
+    // (now if it is on screen, else on the next visit) and gives the notice there.
     this.pendingPublication.mark();
-    await this.showToast('¡Graffiti subido!', 4000);
   }
 
   /** The upload is over, whatever its answer. */
@@ -524,8 +523,8 @@ export class SubmitPage implements OnInit {
     this.error.set(null);
   }
 
-  private async showToast(message: string, duration = 2500): Promise<void> {
-    const toast = await this.toast.create({ message, color: 'success', duration });
+  private async showToast(message: string): Promise<void> {
+    const toast = await this.toast.create({ message, color: 'success', duration: 2500 });
     await toast.present();
   }
 }

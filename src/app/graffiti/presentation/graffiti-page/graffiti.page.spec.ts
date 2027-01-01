@@ -573,19 +573,56 @@ describe('GraffitiPage', () => {
       expect(shownNotice()).toBeFalse();
     });
 
-    it('reloads from the top, without a notice, when it was published while the person was elsewhere', async () => {
+    it('shows the notice on the next visit when the publication ended while the person was elsewhere', async () => {
       await render([artwork('old')]);
       execute.and.resolveTo(listing([artwork('new'), artwork('old')]));
       TestBed.inject(PendingPublicationService).mark();
 
       fixture.componentInstance.ionViewWillEnter();
       await settle();
-      fixture.componentInstance.ionViewWillEnter();
-      await settle();
 
       expect(execute).toHaveBeenCalledTimes(2);
       expect(fixture.componentInstance.feed.items().map((g) => g.id)).toEqual(['new', 'old']);
+      expect(toastCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({ message: '¡Graffiti subido!', duration: 4000 }));
+      expect(TestBed.inject(PendingPublicationService).pending()).toBeFalse();
+    });
+
+    it('takes a publication that ends while the feed is on screen, at once', async () => {
+      await render([artwork('old')]);
+      execute.and.resolveTo(listing([artwork('new'), artwork('old')]));
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      TestBed.inject(PendingPublicationService).mark();
+      fixture.detectChanges();
+      await settle();
+
+      expect(lastSort()).toBe('latest');
+      expect(fixture.componentInstance.feed.items().map((g) => g.id)).toEqual(['new', 'old']);
+      expect(toastCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for the next visit when the publication ends while the person is elsewhere', async () => {
+      await render([artwork('old')]);
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+      fixture.componentInstance.ionViewWillLeave();
+      const requests = execute.calls.count();
+
+      TestBed.inject(PendingPublicationService).mark();
+      fixture.detectChanges();
+      await settle();
+
+      expect(execute.calls.count()).toBe(requests);
       expect(toastCreate).not.toHaveBeenCalled();
+      expect(TestBed.inject(PendingPublicationService).pending()).toBeTrue();
+
+      execute.and.resolveTo(listing([artwork('new'), artwork('old')]));
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      expect(lastSort()).toBe('latest');
+      expect(toastCreate).toHaveBeenCalledTimes(1);
     });
 
     /** The order the last request to the API asked for: the query as it leaves the feed. */

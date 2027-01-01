@@ -1,23 +1,25 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 
 /**
- * A graffiti published while the person is no longer on the form: the form
- * cannot take them to the feed, so the feed reads this on its next visit and
- * starts over with the new graffiti first.
+ * A graffiti whose publication ended while the person was not on the form.
+ * The form cannot take them to the feed, so the feed takes it: when it is on
+ * screen, or on the next visit, it starts over with the new graffiti first and
+ * shows the notice.
  */
 @Injectable({ providedIn: 'root' })
 export class PendingPublicationService {
-  private pending = false;
+  private readonly _pending = signal(false);
+  /** Whether a publication is waiting for the feed. */
+  readonly pending = this._pending.asReadonly();
 
-  /** Remembers that the feed is out of date: a publication happened since it was read. */
   mark(): void {
-    this.pending = true;
+    this._pending.set(true);
   }
 
   /** Whether there was one, which is then forgotten. */
   take(): boolean {
-    const was = this.pending;
-    this.pending = false;
+    const was = this._pending();
+    this._pending.set(false);
     return was;
   }
 }

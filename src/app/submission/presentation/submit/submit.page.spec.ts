@@ -1443,12 +1443,11 @@ describe('SubmitPage', () => {
       expect(page.submitting()).toBeFalse();
     });
 
-    it('does not take the person away when they went to another tab, but says it and marks the feed', async () => {
+    it('does not take the person away when they went to another tab, and marks the feed for the notice', async () => {
       const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
       const pending = TestBed.inject(PendingPublicationService);
       spyOn(pending, 'mark').and.callThrough();
-      const toastCreate = spyOn(TestBed.inject(ToastController), 'create')
-        .and.resolveTo({ present: () => Promise.resolve() } as unknown as HTMLIonToastElement);
+      const toastCreate = spyOn(TestBed.inject(ToastController), 'create');
       spyOnProperty(TestBed.inject(Router), 'url', 'get').and.returnValue('/tabs/categories');
       await render();
       await takePhotos(photo(1));
@@ -1460,7 +1459,37 @@ describe('SubmitPage', () => {
 
       expect(navigate).not.toHaveBeenCalled();
       expect(pending.mark).toHaveBeenCalled();
-      expect(toastCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({ message: '¡Graffiti subido!', duration: 4000 }));
+      expect(toastCreate).not.toHaveBeenCalled();
+      expect(page.submitting()).toBeFalse();
+    });
+
+    it('a publication that ends while the server is processing, after the person left, is marked the same way', async () => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      const pending = TestBed.inject(PendingPublicationService);
+      spyOn(pending, 'mark').and.callThrough();
+      spyOnProperty(TestBed.inject(Router), 'url', 'get').and.returnValue('/tabs/categories');
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+      await goTo(3);
+      let report!: UploadProgressListener;
+      let finish!: (id: string) => void;
+      spyOn(submissions, 'create').and.callFake((_g, _f, onProgress) => {
+        report = onProgress!;
+        return new Promise<string>((resolve) => (finish = resolve));
+      });
+      const publishingNow = page.submit();
+      report({ sent: 1000, total: 1000 });
+      await settle();
+      expect(page.phase()).toBe('processing');
+
+      finish('new-id');
+      await publishingNow;
+
+      expect(pending.mark).toHaveBeenCalledTimes(1);
+      expect(navigate).not.toHaveBeenCalled();
       expect(page.submitting()).toBeFalse();
     });
 
