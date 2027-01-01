@@ -20,7 +20,7 @@ import { AltaV1Store } from '../../domain/alta-v1.store';
 import { SubmissionRepository, UploadProgressListener } from '../../domain/submission.repository';
 import {
   Artist, CapturedPhoto, NewGraffiti,
-  AddressResult, AddressSearchError, NetworkError, PayloadTooLargeError,  PhotoReductionError, UPLOAD_LIMITS, ValidationError,
+  AddressResult, AddressSearchError, NetworkError, PayloadTooLargeError,  PhotoReductionError, UnauthorizedError, UPLOAD_LIMITS, ValidationError,
 } from '../../domain/models/submission.model';
 import { CategoryRepository } from '../../../catalog/domain/category.repository';
 import { Category } from '../../../catalog/domain/category.model';
@@ -1491,6 +1491,70 @@ describe('SubmitPage', () => {
       expect(pending.mark).toHaveBeenCalledTimes(1);
       expect(navigate).not.toHaveBeenCalled();
       expect(page.submitting()).toBeFalse();
+    });
+
+    describe('a failure after the person has gone', () => {
+      let toastCreate: jasmine.Spy;
+
+      beforeEach(() => {
+        toastCreate = spyOn(TestBed.inject(ToastController), 'create')
+          .and.resolveTo({ present: () => Promise.resolve() } as unknown as HTMLIonToastElement);
+      });
+
+      it('says the network failure in a notice, and keeps the selection and the error', async () => {
+        spyOnProperty(TestBed.inject(Router), 'url', 'get').and.returnValue('/tabs/categories');
+        const { done, fail } = await publishing();
+
+        fail(new NetworkError());
+        await done;
+        await settle();
+
+        expect(toastCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+          message: jasmine.stringMatching('Revisá la conexión'),
+        }));
+        expect(text('.submit__error')).toContain('Revisá la conexión');
+        expect(page.photos().length).toBe(1);
+        expect(page.categoryId()).toBe(CATEGORIES[0].id);
+      });
+
+      it('says the server reason in a notice, and keeps the selection', async () => {
+        spyOnProperty(TestBed.inject(Router), 'url', 'get').and.returnValue('/tabs/categories');
+        const { done, fail } = await publishing();
+
+        fail(new ValidationError('La foto es demasiado grande.', {}));
+        await done;
+        await settle();
+
+        expect(toastCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({ message: 'La foto es demasiado grande.' }));
+        expect(text('.submit__photos-error')).toBe('La foto es demasiado grande.');
+        expect(page.photos().length).toBe(1);
+      });
+
+      it('says the expired session in a notice, and leaves for the login', async () => {
+        spyOnProperty(TestBed.inject(Router), 'url', 'get').and.returnValue('/tabs/categories');
+        const { done, fail } = await publishing();
+
+        fail(new UnauthorizedError());
+        await done;
+        await settle();
+
+        expect(toastCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({
+          message: 'Tu sesión expiró. Iniciá sesión de nuevo.',
+        }));
+        expect(forceLogout).toHaveBeenCalled();
+      });
+
+      it('shows no notice when the failure happens on the form, where it is seen', async () => {
+        spyOnProperty(TestBed.inject(Router), 'url', 'get').and.returnValue('/tabs/submit');
+        const { done, fail } = await publishing();
+
+        fail(new NetworkError());
+        await done;
+        await settle();
+
+        expect(toastCreate).not.toHaveBeenCalled();
+        expect(text('.submit__error')).toContain('Revisá la conexión');
+      });
     });
 
     it('stays on the form when the server refuses, and does not leave', async () => {

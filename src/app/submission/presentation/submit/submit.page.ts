@@ -470,7 +470,7 @@ export class SubmitPage implements OnInit {
     // ask. This same instance is what the next new graffiti opens on.
     this.endUpload();
     this.reset();
-    if (this.router.url.startsWith('/tabs/submit')) {
+    if (this.onForm) {
       // Still on the form: the feed opens with the new graffiti first and says so.
       void this.router.navigate(['/tabs/catalog'], { state: { createdId } });
       return;
@@ -495,11 +495,25 @@ export class SubmitPage implements OnInit {
       return;
     }
     // The server said what is wrong with it, and the person corrects that, not the whole form.
+    // Said on the form, or as a notice when the person has gone: the form keeps it either way.
     if (err instanceof ValidationError || err instanceof PayloadTooLargeError) {
       this.photosError.set(err.message);
+      await this.noticeIfAway(err.message);
       return;
     }
-    this.error.set(err instanceof Error ? err.message : 'No se pudo crear el graffiti.');
+    const message = err instanceof Error ? err.message : 'No se pudo crear el graffiti.';
+    this.error.set(message);
+    await this.noticeIfAway(message);
+  }
+
+  /** Whether the person is still on the form (its tab and its steps), not elsewhere in the app. */
+  private get onForm(): boolean {
+    return this.router.url.startsWith('/tabs/submit');
+  }
+
+  /** A failure the person cannot see on the form, because they have gone: a notice says it. */
+  private async noticeIfAway(message: string): Promise<void> {
+    if (!this.onForm) await this.showToast(message);
   }
 
   /** Back to the empty form, releasing the previews. */
