@@ -588,6 +588,58 @@ describe('GraffitiPage', () => {
       expect(toastCreate).not.toHaveBeenCalled();
     });
 
+    /** The order the last request to the API asked for: the query as it leaves the feed. */
+    const lastSort = () => execute.calls.mostRecent().args[0].sort;
+
+    it('asks the API for the most recent order after a publish, on the first page and the next ones', async () => {
+      await render([artwork('old')], 2);
+      expect(lastSort()).toBe('nearest');
+      routeState = { createdId: 'new' };
+
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+      expect(lastSort()).toBe('latest');
+
+      await fixture.componentInstance.feed.loadNext();
+      expect(execute.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({ sort: 'latest', page: 2 }));
+    });
+
+    it('keeps the chosen order in the filters, and asks for it again on the next refresh', async () => {
+      await render([artwork('old')], 2);
+      routeState = { createdId: 'new' };
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      fixture.componentInstance.onRefresh();
+      await settle();
+
+      expect(lastSort()).toBe('nearest');
+      expect(fixture.componentInstance.feed.filters().sort).toBe('nearest');
+    });
+
+    it('asks for the chosen order when the filters are applied after a publish', async () => {
+      await render([artwork('old')], 2);
+      routeState = { createdId: 'new' };
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+      const feed = fixture.componentInstance.feed;
+
+      await feed.applyFilters({ ...feed.filters(), category: ['c'] });
+
+      expect(lastSort()).toBe('nearest');
+      expect(feed.filters().category).toEqual(['c']);
+    });
+
+    it('asks for the most recent order when it was published while the person was elsewhere', async () => {
+      await render([artwork('old')], 2);
+      TestBed.inject(PendingPublicationService).mark();
+
+      fixture.componentInstance.ionViewWillEnter();
+      await settle();
+
+      expect(lastSort()).toBe('latest');
+    });
+
     it('takes the id out of the state, so coming back to this entry does not repeat it', async () => {
       await render([artwork('old')]);
       execute.and.resolveTo(listing([artwork('new'), artwork('old')]));

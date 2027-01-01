@@ -128,7 +128,9 @@ export class GraffitiPage implements OnInit {
 
   /** The list from its first page, at its top; with `withNotice`, the notice once it is loaded. */
   private async startOver(withNotice: boolean): Promise<void> {
-    await this.feed.loadFirst();
+    // The new graffiti is the most recent: this list is in recent order, once.
+    // The chosen order comes back with the next refresh or filter change.
+    await this.feed.loadFirst({ sort: 'latest' });
     // The new graffiti is first in the list: the list goes back to its top.
     void this.content()?.scrollToTop();
     if (!withNotice) return;
