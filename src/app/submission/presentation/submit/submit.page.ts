@@ -537,8 +537,9 @@ export class SubmitPage implements OnInit {
     this.error.set(null);
   }
 
+  /** A notice of failure: the form only shows notices for what went wrong. */
   private async showToast(message: string): Promise<void> {
-    const toast = await this.toast.create({ message, color: 'success', duration: 2500 });
+    const toast = await this.toast.create({ message, color: 'danger', duration: 2500 });
     await toast.present();
   }
 }

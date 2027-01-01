@@ -1511,6 +1511,7 @@ describe('SubmitPage', () => {
 
         expect(toastCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({
           message: jasmine.stringMatching('Revisá la conexión'),
+          color: 'danger',
         }));
         expect(text('.submit__error')).toContain('Revisá la conexión');
         expect(page.photos().length).toBe(1);
@@ -1525,7 +1526,7 @@ describe('SubmitPage', () => {
         await done;
         await settle();
 
-        expect(toastCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({ message: 'La foto es demasiado grande.' }));
+        expect(toastCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({ message: 'La foto es demasiado grande.', color: 'danger' }));
         expect(text('.submit__photos-error')).toBe('La foto es demasiado grande.');
         expect(page.photos().length).toBe(1);
       });
@@ -1540,6 +1541,7 @@ describe('SubmitPage', () => {
 
         expect(toastCreate).toHaveBeenCalledOnceWith(jasmine.objectContaining({
           message: 'Tu sesión expiró. Iniciá sesión de nuevo.',
+          color: 'danger',
         }));
         expect(forceLogout).toHaveBeenCalled();
       });
