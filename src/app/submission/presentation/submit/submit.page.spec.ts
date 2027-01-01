@@ -1329,21 +1329,65 @@ describe('SubmitPage', () => {
       return el.querySelector('ion-progress-bar');
     }
 
-    it('shows the bytes sent over the total, then the wait for the server', async () => {
+    function dialog(): HTMLElement | null {
+      return el.querySelector('.submit__publishing');
+    }
+
+    /** The publish button, whatever it shows: its label becomes a spinner while publishing. */
+    function publishButtonDisabled(): boolean {
+      return (el.querySelector('.submit__publish') as HTMLIonButtonElement).disabled;
+    }
+
+    it('opens a "Publicando…" dialog with the bar, in the uploading phase, as soon as publishing starts', async () => {
       await publishing();
-      expect(bar()).toBeNull();
+
+      expect(dialog()).not.toBeNull();
+      expect(text('#submit-publishing-title')).toBe('Publicando…');
+      expect(page.phase()).toBe('uploading');
+      expect(bar()!.value).toBe(0);
+      expect(text('.submit__progress')).toBe('Subiendo fotos… 0 %');
+    });
+
+    it('fills the bar with the bytes sent over the total, and shows that percentage', async () => {
+      await publishing();
 
       submissions.onProgress!({ sent: 250, total: 1000 });
       await settle();
       expect(bar()!.value).toBe(0.25);
-      expect(text('.submit__progress')).toBe('Enviando… 25 %');
+      expect(text('.submit__progress')).toBe('Subiendo fotos… 25 %');
+
+      // The ratio, not the absolute bytes, decides the bar.
+      submissions.onProgress!({ sent: 1000, total: 4000 });
+      await settle();
+      expect(bar()!.value).toBe(0.25);
+      expect(text('.submit__progress')).toBe('Subiendo fotos… 25 %');
+    });
+
+    it('moves to the server wait once the whole body has left, with the bar full', async () => {
+      await publishing();
 
       submissions.onProgress!({ sent: 1000, total: 1000 });
       await settle();
-      expect(text('.submit__progress')).toBe('Enviado. Guardando…');
+
+      expect(page.phase()).toBe('processing');
+      expect(bar()!.value).toBe(1);
+      expect(text('.submit__progress')).toBe('Procesando en el servidor…');
     });
 
-    it('takes the bar away when it fails, says so and keeps what was chosen', async () => {
+    it('keeps publishing disabled in both phases, and for the whole wait', async () => {
+      await publishing();
+      expect(publishButtonDisabled()).toBeTrue();
+
+      submissions.onProgress!({ sent: 250, total: 1000 });
+      await settle();
+      expect(publishButtonDisabled()).toBeTrue();
+
+      submissions.onProgress!({ sent: 1000, total: 1000 });
+      await settle();
+      expect(publishButtonDisabled()).toBeTrue();
+    });
+
+    it('takes the dialog and its bar away when it fails, says so and keeps what was chosen', async () => {
       const { done, fail } = await publishing();
       submissions.onProgress!({ sent: 250, total: 1000 });
 
@@ -1351,11 +1395,66 @@ describe('SubmitPage', () => {
       await done;
       await settle();
 
+      expect(dialog()).toBeNull();
       expect(bar()).toBeNull();
       expect(text('.submit__error')).toContain('Revisá la conexión');
       expect(page.photos().length).toBe(1);
       expect(page.canSubmit()).toBeTrue();
     });
+
+    it('takes the dialog away on a rejection too, with the reason and the selection', async () => {
+      const { done, fail } = await publishing();
+      submissions.onProgress!({ sent: 1000, total: 1000 });
+
+      fail(new ValidationError('La foto es demasiado grande.', {}));
+      await done;
+      await settle();
+
+      expect(dialog()).toBeNull();
+      expect(text('.submit__photos-error')).toBe('La foto es demasiado grande.');
+      expect(page.photos().length).toBe(1);
+    });
+  });
+
+  describe('the hand-off to the feed after publishing', () => {
+    it('leaves for the feed with the new id in the navigation state, not publishing any more', async () => {
+      // The exit guard reads `submitting()` when the route is left: it must be off by then.
+      let publishingWhenLeaving: boolean | undefined;
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.callFake(async () => {
+        publishingWhenLeaving = page.submitting();
+        return true;
+      });
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+
+      await page.submit();
+
+      expect(navigate).toHaveBeenCalledOnceWith(
+        ['/tabs/catalog'],
+        { state: { createdId: 'a20c46cf-836b-42d8-9a96-67189aa8490f' } }
+      );
+      expect(publishingWhenLeaving).toBeFalse();
+      expect(page.submitting()).toBeFalse();
+    });
+
+    it('stays on the form when the server refuses, and does not leave', async () => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+      await render();
+      await takePhotos(photo(1));
+      page.categoryId.set(CATEGORIES[0].id);
+      await confirmLocation();
+      await declare();
+      submissions.failure = new ValidationError('Rechazado.', {});
+
+      await page.submit();
+
+      expect(navigate).not.toHaveBeenCalled();
+      expect(page.photos().length).toBe(1);
+    });
+
   });
 
   describe('a 422 from the new API', () => {

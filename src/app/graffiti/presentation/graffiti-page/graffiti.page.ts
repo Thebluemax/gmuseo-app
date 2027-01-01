@@ -1,9 +1,11 @@
+import { Location } from '@angular/common';
 import {
   Component, computed, effect, inject, OnInit, untracked, viewChild,
 } from '@angular/core';
 import {
   IonButton, IonContent, IonIcon, IonInfiniteScroll, IonInfiniteScrollContent, IonRefresher,
   IonRefresherContent, IonSpinner, InfiniteScrollCustomEvent, ModalController, RefresherCustomEvent,
+  ToastController,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { refreshOutline } from 'ionicons/icons';
@@ -49,6 +51,8 @@ export class GraffitiPage implements OnInit {
   readonly appName = environment.appName;
   private categoryService = inject(CategoryService);
   private modals = inject(ModalController);
+  private toast = inject(ToastController);
+  private location = inject(Location);
 
   private content = viewChild(IonContent);
 
@@ -94,6 +98,39 @@ export class GraffitiPage implements OnInit {
   ngOnInit(): void {
     void this.feed.loadFirst();
     void this.categoryService.loadList();
+  }
+
+  /**
+   * Ionic keeps this page alive, so `ngOnInit` does not run again on the way
+   * back from the form. A graffiti just published comes in the navigation state:
+   * the list starts over, the new one is first, and the notice is shown once it is there.
+   */
+  ionViewWillEnter(): void {
+    if (this.takeCreatedId()) void this.showPublished();
+  }
+
+  /** Reads the id the form sent, and removes it so returning to this entry does not repeat it. */
+  private takeCreatedId(): string | null {
+    const state = (this.location.getState() ?? {}) as Record<string, unknown>;
+    const createdId = typeof state['createdId'] === 'string' ? state['createdId'] : null;
+    if (createdId === null) return null;
+    const rest = { ...state };
+    delete rest['createdId'];
+    this.location.replaceState(this.location.path(), '', rest);
+    return createdId;
+  }
+
+  /** After the first page is in: the notice goes on top of the new graffiti. */
+  private async showPublished(): Promise<void> {
+    await this.feed.loadFirst();
+    // The new graffiti is first in the list: the list goes back to its top.
+    void this.content()?.scrollToTop();
+    const toast = await this.toast.create({
+      message: '¡Graffiti subido!',
+      color: 'success',
+      duration: 4000,
+    });
+    await toast.present();
   }
 
   categoryName(id: string): string | null {

@@ -147,3 +147,19 @@ ion-content {
   display: block;
   margin-top: 12px;
 }
+
+.submit__publishing {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: #0007;
+}
+
+.submit__publishing-card {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  background: var(--ion-background-color);
+}

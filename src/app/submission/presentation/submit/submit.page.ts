@@ -29,6 +29,9 @@ import { AuthService } from '../../../auth/application/auth.service';
 /** The steps of the form, in order. */
 const STEPS = ['Fotos', 'Ubicación', 'Publicación'] as const;
 
+/** What the publish dialog says while it is under way. */
+export type PublishPhase = 'uploading' | 'processing';
+
 /**
  * What each location failure means for the person, and what fixes it. Picking
  * the place on the map works in all three.
@@ -121,14 +124,27 @@ export class SubmitPage implements OnInit {
   readonly submitting = signal(false);
   /** Bytes sent of the upload under way; `null` when there is none to report. */
   readonly progress = signal<UploadProgress | null>(null);
+  /** The bar: bytes sent over the total, never by time. */
   readonly progressRatio = computed(() => {
     const progress = this.progress();
-    return progress ? progress.sent / progress.total : 0;
+    return progress && progress.total > 0 ? Math.min(1, progress.sent / progress.total) : 0;
   });
-  readonly progressLabel = computed(() => {
-    const ratio = this.progressRatio();
-    return ratio < 1 ? `Enviando… ${Math.floor(ratio * 100)} %` : 'Enviado. Guardando…';
+  readonly percent = computed(() => Math.floor(this.progressRatio() * 100));
+  /**
+   * Under way: `uploading` until the whole body has left the device, then
+   * `processing`, the wait for the server. `null` when nothing is being published.
+   */
+  readonly phase = computed<PublishPhase | null>(() => {
+    if (!this.submitting()) return null;
+    const progress = this.progress();
+    const bodySent = !!progress && progress.total > 0 && progress.sent >= progress.total;
+    return bodySent ? 'processing' : 'uploading';
   });
+  readonly phaseLabel = computed(() =>
+    this.phase() === 'processing'
+      ? 'Procesando en el servidor…'
+      : `Subiendo fotos… ${this.percent()} %`
+  );
 
   /**
    * Whether the person declared the photos are theirs and show nobody. Only
@@ -415,8 +431,9 @@ export class SubmitPage implements OnInit {
     this.submitting.set(true);
     this.error.set(null);
     this.photosError.set(null);
+    let createdId: string;
     try {
-      await this.createGraffiti.execute(
+      createdId = await this.createGraffiti.execute(
         {
           category: this.categoryId(),
           location,
@@ -427,28 +444,39 @@ export class SubmitPage implements OnInit {
         },
         (progress) => this.progress.set(progress)
       );
-      // Published: this same instance is what the next new graffiti opens on.
-      this.reset();
-      await this.showToast('¡Graffiti subido!');
-      this.router.navigate(['/tabs/catalog']);
     } catch (err) {
-      if (err instanceof UnauthorizedError) {
-        // Dead session: tear down auth and send the user to login to re-auth.
-        await this.showToast('Tu sesión expiró. Iniciá sesión de nuevo.');
-        await this.auth.forceLogout();
-        return;
-      }
-      // The selection stays: the server said what is wrong with it, and the
-      // person corrects that, not the whole form.
-      if (err instanceof ValidationError || err instanceof PayloadTooLargeError) {
-        this.photosError.set(err.message);
-        return;
-      }
-      this.error.set(err instanceof Error ? err.message : 'No se pudo crear el graffiti.');
-    } finally {
-      this.submitting.set(false);
-      this.progress.set(null);
+      this.endUpload();
+      await this.fail(err);
+      return;
     }
+    // Published. The upload is over before leaving, so the exit guard does not
+    // ask. This same instance is what the next new graffiti opens on.
+    this.endUpload();
+    this.reset();
+    // The feed shows the new graffiti first and says so (GraffitiPage reads it).
+    void this.router.navigate(['/tabs/catalog'], { state: { createdId } });
+  }
+
+  /** The upload is over, whatever its answer. */
+  private endUpload(): void {
+    this.submitting.set(false);
+    this.progress.set(null);
+  }
+
+  /** What the person is told when the upload is refused or lost. The selection stays. */
+  private async fail(err: unknown): Promise<void> {
+    if (err instanceof UnauthorizedError) {
+      // Dead session: tear down auth and send the user to login to re-auth.
+      await this.showToast('Tu sesión expiró. Iniciá sesión de nuevo.');
+      await this.auth.forceLogout();
+      return;
+    }
+    // The server said what is wrong with it, and the person corrects that, not the whole form.
+    if (err instanceof ValidationError || err instanceof PayloadTooLargeError) {
+      this.photosError.set(err.message);
+      return;
+    }
+    this.error.set(err instanceof Error ? err.message : 'No se pudo crear el graffiti.');
   }
 
   /** Back to the empty form, releasing the previews. */
