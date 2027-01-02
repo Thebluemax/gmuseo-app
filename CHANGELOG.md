@@ -8,6 +8,8 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
 
 ## [Unreleased]
 
+## [0.0.6] — 2027-01-02
+
 ### Changed
 - **Visual base** (`diseno-app-v1`): monochrome palette of the approved prototype,
   light and dark by the system setting. Buttons, fields and titles share one
