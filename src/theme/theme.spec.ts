@@ -1,5 +1,5 @@
 // The palette as the browser resolves it. Karma runs with the light scheme, so
-// these are the light values; the dark ones are checked by the device pass.
+// the cascade gives the light values; the dark block is read from the stylesheet.
 describe('paleta de la app en claro', () => {
   const css = (name: string): string =>
     getComputedStyle(document.documentElement).getPropertyValue(name).trim().toLowerCase();
@@ -48,5 +48,50 @@ describe('paleta de la app en claro', () => {
     const muted = css('--ion-color-medium');
     expect(ratio(muted, css('--ion-background-color'))).toBeGreaterThanOrEqual(4.5);
     expect(ratio(muted, css('--gm-soft'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('keeps the Explorar header text and controls readable on the canvas in claro', () => {
+    expect(css('--gm-canvas')).toBe('#ececec');
+    expect(ratio(css('--ion-text-color'), css('--gm-canvas'))).toBeGreaterThanOrEqual(4.5);
+    expect(ratio(css('--ion-color-primary'), css('--gm-canvas'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  /**
+   * The `prefers-color-scheme: dark` values, read from the loaded stylesheet.
+   * Karma runs with the light scheme, so the cascade cannot show them.
+   */
+  function darkTokens(): Record<string, string> {
+    const tokens: Record<string, string> = {};
+    for (const sheet of Array.from(document.styleSheets)) {
+      for (const media of Array.from(sheet.cssRules)) {
+        if (!(media instanceof CSSMediaRule) || !media.conditionText.includes('prefers-color-scheme: dark')) continue;
+        for (const rule of Array.from(media.cssRules)) {
+          if (!(rule instanceof CSSStyleRule) || rule.selectorText !== ':root') continue;
+          for (const name of Array.from(rule.style)) {
+            if (name.startsWith('--')) tokens[name] = rule.style.getPropertyValue(name).trim().toLowerCase();
+          }
+        }
+      }
+    }
+    return tokens;
+  }
+
+  describe('en oscuro', () => {
+    it('paints the Explorar canvas dark, not the light #ececec', () => {
+      const dark = darkTokens();
+      expect(dark['--gm-canvas']).toBe('#0e0e0e');
+      expect(dark['--gm-canvas-rgb']).toBe('14, 14, 14');
+    });
+
+    it('keeps the Explorar header brand, Filtros and refresh readable on the canvas', () => {
+      const dark = darkTokens();
+      expect(ratio(dark['--ion-text-color'], dark['--gm-canvas'])).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(dark['--ion-color-primary'], dark['--gm-canvas'])).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it('keeps the feed notices readable: text on their card background', () => {
+      const dark = darkTokens();
+      expect(ratio(dark['--ion-text-color'], dark['--ion-card-background'])).toBeGreaterThanOrEqual(4.5);
+    });
   });
 });
