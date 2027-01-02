@@ -35,12 +35,19 @@ export class HttpGraffitiRepository extends GraffitiRepository {
   }
 }
 
+/**
+ * Several values of one filter travel comma separated (`category=a,b`); an empty
+ * list is no filter at all, which is what the API also reads it as.
+ */
 function toParams(filters: GraffitiFilters): Record<string, string> {
   const params: Record<string, string> = {};
   if (filters.page != null) params['page'] = String(filters.page);
   if (filters.perPage != null) params['per_page'] = String(filters.perPage);
-  if (filters.category) params['category'] = filters.category;
-  if (filters.artist) params['artist'] = filters.artist;
+  if (filters.category?.length) params['category'] = filters.category.join(',');
+  if (filters.artist?.length) params['artist'] = filters.artist.join(',');
+  if (filters.latitude != null) params['latitude'] = String(filters.latitude);
+  if (filters.longitude != null) params['longitude'] = String(filters.longitude);
+  if (filters.radius != null) params['radius'] = String(filters.radius);
   if (filters.sort) params['sort'] = filters.sort;
   return params;
 }

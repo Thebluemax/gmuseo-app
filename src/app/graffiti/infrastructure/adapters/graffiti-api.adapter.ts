@@ -1,6 +1,5 @@
-import { environment } from 'src/environments/environment';
 import {
-  Graffiti, GraffitiDetail, GraffitiPhoto, GraffitiSighting, PhotoFiles, SightingPhoto,
+  Graffiti, GraffitiBase, GraffitiDetail, GraffitiPhoto, GraffitiSighting, PhotoFiles, SightingPhoto,
 } from '../../domain/models/graffiti.model';
 import { ArtistRef } from '../../../artists/domain/artist.model';
 
@@ -15,6 +14,8 @@ export interface GraffitiPhotoDto {
   id: string;
   files: PhotoFilesDto;
   created_at: string;
+  /** The observed state of the photo's sighting, or `null` when none was declared. */
+  state: string | null;
 }
 
 export interface SightingPhotoDto extends GraffitiPhotoDto {
@@ -26,7 +27,7 @@ export interface GraffitiSightingDto {
   id: string;
   spotted_by: string;
   spotted_at: string;
-  state: string;
+  state: string | null;
   description: string | null;
   photos: SightingPhotoDto[];
 }
@@ -36,14 +37,15 @@ export interface ArtistRefDto {
   name: string;
 }
 
-/** An element of GET /graffitis. */
-export interface GraffitiDto {
+/** The fields every graffiti carries, on the listing and on its own. */
+interface GraffitiBaseDto {
   id: string;
   category: string;
   artist: ArtistRefDto | null;
   latitude: number;
   longitude: number;
   created_at: string | null;
+  author: string | null;
   vote: number;
   active: boolean;
   cover: string;
@@ -51,32 +53,39 @@ export interface GraffitiDto {
   photos_count: number;
 }
 
-/** The body of GET /graffitis/{id}: the listing element plus its sightings. */
-export interface GraffitiDetailDto extends GraffitiDto {
+/** An element of GET /graffitis. */
+export interface GraffitiDto extends GraffitiBaseDto {
+  /** Whole metres from the reference position, or `null`. */
+  distance: number | null;
+}
+
+/** The body of GET /graffitis/{id}: the common fields plus its sightings. No `distance`. */
+export interface GraffitiDetailDto extends GraffitiBaseDto {
   sightings: GraffitiSightingDto[];
 }
 
 /**
- * Root a media path on the configured media host. The API returns absolute
- * URLs to a legacy bucket host (bucket.gmuseo.com) that no longer serves the
- * files, so we keep only the object path and re-root it on `mediaUrl` (R2). A
- * relative path is prefixed directly.
+ * Photo URLs are copied as the API publishes them. The backend decides where
+ * its media lives (`AWS_URL` → `Storage::url()`), so the same build follows
+ * whichever server it is pointed at; the client must not re-root them on a host
+ * of its own. A relative path stays relative — inventing a host here would be
+ * the old bug back.
  */
-function mediaUrl(path: string): string {
-  if (!path) return '';
-  let rel = path;
-  if (/^https?:\/\//.test(path)) {
-    try {
-      const u = new URL(path);
-      rel = u.pathname + u.search;
-    } catch {
-      return path;
-    }
-  }
-  return `${environment.mediaUrl}${rel.startsWith('/') ? '' : '/'}${rel}`;
+export function toGraffiti(dto: GraffitiDto): Graffiti {
+  return {
+    ...toGraffitiBase(dto),
+    distance: dto.distance ?? null,
+  };
 }
 
-export function toGraffiti(dto: GraffitiDto): Graffiti {
+export function toGraffitiDetail(dto: GraffitiDetailDto): GraffitiDetail {
+  return {
+    ...toGraffitiBase(dto),
+    sightings: (dto.sightings ?? []).map(toSighting),
+  };
+}
+
+function toGraffitiBase(dto: GraffitiBaseDto): GraffitiBase {
   return {
     id: dto.id,
     category: dto.category,
@@ -86,18 +95,12 @@ export function toGraffiti(dto: GraffitiDto): Graffiti {
     // Absent and null both mean "no date recorded": one value for the screen
     // to branch on, never undefined or an empty string.
     createdAt: dto.created_at ?? null,
+    author: dto.author ?? null,
     vote: dto.vote,
     active: dto.active,
-    cover: mediaUrl(dto.cover),
+    cover: dto.cover,
     photos: (dto.photos ?? []).map(toPhoto),
     photosCount: dto.photos_count,
-  };
-}
-
-export function toGraffitiDetail(dto: GraffitiDetailDto): GraffitiDetail {
-  return {
-    ...toGraffiti(dto),
-    sightings: (dto.sightings ?? []).map(toSighting),
   };
 }
 
@@ -128,6 +131,7 @@ function toPhoto(dto: GraffitiPhotoDto): GraffitiPhoto {
     id: dto.id,
     files: toFiles(dto.files),
     createdAt: dto.created_at,
+    state: dto.state ?? null,
   };
 }
 
@@ -141,9 +145,9 @@ function toSightingPhoto(dto: SightingPhotoDto): SightingPhoto {
 
 function toFiles(dto: PhotoFilesDto): PhotoFiles {
   return {
-    lg: mediaUrl(dto.lg),
-    md: mediaUrl(dto.md),
-    sm: mediaUrl(dto.sm),
-    thumb: mediaUrl(dto.thumb),
+    lg: dto.lg,
+    md: dto.md,
+    sm: dto.sm,
+    thumb: dto.thumb,
   };
 }

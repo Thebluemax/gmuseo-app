@@ -1,51 +1,95 @@
-<ion-content [fullscreen]="true" [scrollY]="false" class="reels-content">
- <div class="reels-top">
-    <button type="button" class="reels-top__brand" (click)="onAppNameClick()">
-      {{ appName }}
-    </button>
-    @if (authService.isAuthenticated()) {
-      <ion-button fill="clear" [routerLink]="['/tabs/profile']" aria-label="Perfil">
-        <ion-icon slot="icon-only" name="person-circle-outline"></ion-icon>
+<ion-content [fullscreen]="true" class="feed-content">
+  <ion-refresher slot="fixed" (ionRefresh)="onPull($event)">
+    <ion-refresher-content></ion-refresher-content>
+  </ion-refresher>
+
+  <!-- Stays on top while the list scrolls, and in every state (loading, empty, failed).
+       Access, profile and add live in the tabs, not here. -->
+  <header class="feed-header" slot="fixed">
+    <span class="feed-header__brand">{{ appName }}</span>
+    <div class="feed-header__actions">
+      <ion-button fill="clear" size="small" class="feed-header__filters" (click)="onFilters()">
+        Filtros
+        @if (filtersCount() > 0) {
+          <span class="feed-header__count">({{ filtersCount() }})</span>
+        }
       </ion-button>
-    } @else {
-      <ion-button fill="clear" (click)="onAppNameClick()">
-        <ion-icon slot="icon-only" name="log-in-outline"></ion-icon>
+      <ion-button fill="clear" size="small" class="feed-header__refresh" aria-label="Actualizar" [disabled]="feed.refreshing()" (click)="onRefresh()">
+        <ion-icon slot="icon-only" name="refresh-outline"></ion-icon>
       </ion-button>
+    </div>
+  </header>
+
+  <!-- Above the list in every state: a missing position is shown even when the list is empty. -->
+  <div class="feed-notices" slot="fixed">
+    @if (feed.locationFailure(); as reason) {
+      <div class="feed-notice feed-location" role="alert">
+        <span class="feed-notice__message">{{ locationMessage(reason) }}</span>
+        <ion-button size="small" fill="outline" color="dark" class="feed-location__retry" (click)="onRetryLocation()">Reintentar</ion-button>
+      </div>
+    }
+    @if (feed.items().length > 0) {
+      @if (feed.refreshing() || feed.replacing()) {
+        <div class="feed-refreshing" role="status" aria-label="Actualizando">
+          <ion-spinner name="crescent" />
+        </div>
+      }
+      @if (feed.refreshError(); as message) {
+        <div class="feed-notice" role="alert">
+          <span class="feed-notice__message">{{ message }}</span>
+          <ion-button size="small" fill="outline" color="dark" (click)="onRefresh()">Reintentar</ion-button>
+        </div>
+      }
+      @if (feed.error(); as message) {
+        <div class="feed-notice" role="alert">
+          <span class="feed-notice__message">{{ message }}</span>
+          <ion-button size="small" fill="outline" color="dark" (click)="onRetry()">Reintentar</ion-button>
+        </div>
+      }
     }
   </div>
 
-  <!-- Pages accumulate: once anything is on screen the reels stay, and a
-       page still loading or a page that failed shows on top of them instead of
-       replacing what the person already scrolled through. -->
   @if (feed.items().length > 0) {
-    <gm-graffiti-reels [graffitis]="feed.items()" (reachedEnd)="onReachedEnd()" />
-    @if (feed.error(); as message) {
-      <div class="reels-notice" role="alert">
-        <span class="reels-notice__message">{{ message }}</span>
-        <ion-button size="small" fill="outline" color="light" (click)="onRetry()">Reintentar</ion-button>
-      </div>
-    }
+    <div class="feed-list">
+      @for (graffiti of feed.items(); let i = $index; track graffiti.id + ':' + feed.revision()) {
+        <gm-graffiti-feed-card
+          [graffiti]="graffiti"
+          [categoryName]="categoryName(graffiti.category)"
+          (visible)="onCardVisible(i)" />
+      }
+    </div>
+
+    <ion-infinite-scroll threshold="200px" (ionInfinite)="onInfinite($event)">
+      <ion-infinite-scroll-content></ion-infinite-scroll-content>
+    </ion-infinite-scroll>
+
   } @else if (feed.loading()) {
-    <div class="reels-center">
+    <div class="feed-center">
       <ion-spinner name="crescent" />
     </div>
   } @else {
-    <div class="reels-placeholder">
-      <img class="reels-placeholder__img" src="assets/placeholder.svg" alt="" />
-      <div class="reels-placeholder__message">
-        <span>{{ feed.error() ?? 'No hay graffitis disponibles.' }}</span>
-        @if (feed.error()) {
-          <ion-button fill="outline" color="light" (click)="onRetry()">Reintentar</ion-button>
+    <div class="feed-empty">
+      <img class="feed-empty__img" src="assets/placeholder.svg" alt="" />
+      <div class="feed-empty__message">
+        <span>{{ emptyMessage() }}</span>
+        <!-- No artwork to drag down on, so the refresh needs a button. -->
+        @if (feed.refreshError()) {
+          <ion-button fill="outline" color="dark" (click)="onRefresh()">Reintentar</ion-button>
+        } @else if (feed.error()) {
+          <ion-button fill="outline" color="dark" (click)="onRetry()">Reintentar</ion-button>
+        } @else {
+          <!-- The choices may be what empties the list: clear them, or widen the distance. -->
+          @if (filtersCount() > 0) {
+            <ion-button fill="outline" color="dark" (click)="onClearFilters()">Limpiar filtros</ion-button>
+          } @else if (canWiden()) {
+            <ion-button fill="outline" color="dark" (click)="onWiden()">Ampliar búsqueda</ion-button>
+          }
+          <ion-button fill="outline" color="dark" [disabled]="feed.refreshing()" (click)="onRefresh()">Actualizar</ion-button>
+        }
+        @if (feed.refreshing()) {
+          <ion-spinner name="crescent" role="status" aria-label="Actualizando" />
         }
       </div>
     </div>
-  }
-
-  @if (authService.isAuthenticated()) {
-    <ion-fab slot="fixed" vertical="bottom" horizontal="start">
-      <ion-fab-button color="primary" [routerLink]="['/tabs/submit']" aria-label="Agregar graffiti">
-        <ion-icon name="add-outline"></ion-icon>
-      </ion-fab-button>
-    </ion-fab>
   }
 </ion-content>

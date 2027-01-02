@@ -8,19 +8,104 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
 
 ## [Unreleased]
 
-## [0.0.5] - 2026-10-02
-
-### Fixed
-- **Security hardening**: Mitigations to resolve detection as malware by Play Protect:
-  - Removed suspicious `update` package from dependencies (was unused, never imported)
-  - Enabled ProGuard/R8 code minification in Android release builds (code obfuscation)
-  - Disabled app backup in `AndroidManifest.xml` (`android:allowBackup=false`)
-  - Added certificate expiration validation script for release builds
-  - Integrated `npm audit --audit-level=moderate` into CI pipeline
-
-## [Unreleased]
+## [0.0.6] — 2027-01-02
 
 ### Changed
+- **Visual base** (`diseno-app-v1`): monochrome palette of the approved prototype,
+  light and dark by the system setting. Buttons, fields and titles share one
+  shape. Headers no longer use blue. "Cerrar sesión" is a secondary button.
+- **Tabs at the bottom**: Explorar, Subir and Perfil. Without a session, Subir and
+  Perfil open the sign-in page, which has "Volver" to Explorar and a link to the
+  privacy notice.
+- **Visible name is "GMuseo"** everywhere: launcher icon, home, registration,
+  messages and web title. The app id does not change.
+- **Up to 6 photos of 4 MB each** (`subida-fotos-reducidas`). Photos are reduced
+  to a 2048 px long side. One that cannot be reduced, or is still too big, is
+  not sent, and the form asks for another.
+- **The form has three steps** (`alta-primera-version`): photos, location and
+  publication. The location is picked on an OpenStreetMap map and has to be
+  confirmed; it no longer needs the GPS.
+- **Observed state**, optional, with five new values, offered once the server
+  announces `alta-v1`.
+
+### Removed
+- The profile and sign-in button, the add button and the sign-in window on the
+  home screen. The tabs replace them.
+
+### Added
+- **Declaration of rights**: publishing needs the person to tick that the photos
+  are theirs and show nobody recognisable.
+- **Artist**, optional: searched in the catalogue by name, or added as a new one
+  when publishing. Offered once the server announces `alta-v1`.
+- **Photos from the gallery**, as well as from the camera. The first one is
+  marked as the cover.
+- **Address search** on the location step, once the server announces `alta-v1`.
+- **Privacy notice**, linked from the form and the profile.
+- **Upload progress bar** when publishing. Coordinates are sent with four
+  decimals, with where they came from and the photos' order.
+- **Filter and sort the list** (`listado-por-cercania`, 2026-12-31). The
+  "Filtros" button in Explorar opens a sheet. With a position it offers
+  distance (250 m, 500 m, 1 km or all, 1 km by default), category, artist
+  (several values, plus "Sin identificar") and order (cercanía by default, más
+  recientes, más antiguas). Without a position it offers category, artist and
+  order, with "Por cercanía" disabled and a hint to turn on the location. The
+  list shows no distances and is newest first, or in the order chosen ("Más
+  antiguas"); the distance and order chosen come back with the position.
+  "Aplicar" reloads the list from the first artwork; closing the sheet keeps
+  the list as it was; "Limpiar" resets only the sections the sheet offers. The
+  button shows how many of them differ from their defaults. The artist list is
+  read page by page until the whole catalogue is in. An empty list offers
+  "Limpiar filtros" when a choice differs, or "Ampliar búsqueda" when a
+  distance is applied, besides "Actualizar", and says why it is empty.
+- **Refresh the feed by hand** (`optimizar-rendimiento-list-graffitis-mobile`,
+  2026-12-26). Dragging down on the first artwork asks for the listing again
+  from page 1. The artworks on screen stay, under a spinner, until the response
+  arrives; then they are replaced and the first one is shown. A network or
+  server error, or no answer within 10 seconds, keeps what was loaded and
+  offers a retry. On any other artwork the same drag still goes to the previous
+  one. An empty feed has no artwork to drag, so it offers an "Actualizar"
+  button that does the same.
+- **Choose the API server from the login screen** (`entornos-autonomos`,
+  2026-09-21). The screen shows the server every request goes to and offers
+  "Cambiar servidor": an absolute URL, `https` unless the host is one of the
+  cleartext hosts mirrored from `network_security_config.xml`
+  (`shared/domain/cleartext-hosts.ts`), probed with `GET /api/v1/version`
+  before it is saved. A server that does not answer is not saved and the
+  screen says why; `http` to any other host is refused. Changing the server
+  with a session open logs out on the old one and wipes the tokens before the
+  first request to the new one. The choice lives in Capacitor Preferences
+  (`ServerConfig`, `shared/application/`) and `API_BASE_URL` is now provided
+  from it, so the interceptor and every repository see the same resolved URL
+  instead of the build constant; choosing the build default again drops the
+  entry. With this, the production APK can be pointed at a backend on the
+  developer's machine, and the `lan` build is kept only for the cleartext
+  whitelist and the `http` page scheme that live in the Android project.
+
+### Fixed
+- **A request too large** is told apart from a lost connection when the server
+  says so.
+- **Swiping the feed with a mouse.** The photo started a native image drag, so
+  no swipe ever finished. It can no longer be dragged, and neither can the
+  artist link, where a swipe starting on it had the same problem.
+
+### Security
+- **Production dependencies patched**: Angular packages moved to 21.2.28,
+  clearing the high and moderate advisories in the shipped dependencies.
+- **CI audit scope**: the pipeline now runs
+  `npm audit --omit=dev --audit-level=high` (previously
+  `npm audit --audit-level=moderate`). Development tooling is no longer audited
+  in CI.
+
+### Changed
+- **Photo URLs are used as the API publishes them.** `graffiti-api.adapter.ts`
+  used to keep only the object path of every `cover` and `files.*` URL and
+  re-root it on `environment.mediaUrl`, a host baked into each build (MinIO's
+  LAN address in `dev`/`lan`, `r2.dev` in `prod`), so moving the media on the
+  server changed nothing in the app — and on 2026-09-13 the app showed no
+  photos at all while `r2.dev`'s addresses were blocked by Spanish operators
+  during a match. The adapter now copies the URLs as they arrive, absolute or
+  relative, and `mediaUrl` is gone from the three environments. Where the
+  photos live is the backend's decision, its `AWS_URL`.
 - **API contract (backend `redisenar-el-modelo-de-roles-y-permisos`,
   2026-09-15).** Public reads now respect visibility: an artwork or sighting
   that the moderation hid or withdrew is absent from `GET /graffitis` and its
@@ -169,3 +254,13 @@ store — see [CLAUDE.md](CLAUDE.md#shared-contract).
   are the single source of truth
 - `src/app/components/` and `src/app/main/` — unrouted pre-DDD views that
   rendered `graffiti.name` and `category.image`, fields the model no longer has
+
+## [0.0.5] - 2026-10-02
+
+### Fixed
+- **Security hardening**: Mitigations to resolve detection as malware by Play Protect:
+  - Removed suspicious `update` package from dependencies (was unused, never imported)
+  - Enabled ProGuard/R8 code minification in Android release builds (code obfuscation)
+  - Disabled app backup in `AndroidManifest.xml` (`android:allowBackup=false`)
+  - Added certificate expiration validation script for release builds
+  - Integrated `npm audit --audit-level=moderate` into CI pipeline

@@ -4,11 +4,16 @@
 
 export const environment = {
   production: false,
-  appName: "Gmuseo",
+  appName: "GMuseo",
   // Relative in dev so the ng-serve proxy (proxy.conf.json) forwards to the API
   // and avoids cross-origin CORS. Prod/native use the absolute URL.
+  //
+  // No media host: photos come with the URL the backend publishes (its
+  // `AWS_URL`), so whichever server this points at decides where its photos
+  // live. This is the build default only — the device may override it from
+  // the login screen (see `ServerConfig`).
   apiUrl: "/api",
-  mediaUrl: "http://192.168.0.154:9000",
+  tileUrl: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
 };
 
 /*

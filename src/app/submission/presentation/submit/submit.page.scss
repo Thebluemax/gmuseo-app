@@ -21,6 +21,11 @@ ion-content {
     color: var(--ion-text-color, #000);
     font-size: 22px;
     cursor: pointer;
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
   }
 
   &__title {
@@ -52,6 +57,12 @@ ion-content {
   }
 }
 
+.submit__step {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--ion-color-medium);
+}
+
 .thumbs {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -68,6 +79,17 @@ ion-content {
     height: 100%;
     object-fit: cover;
     border-radius: 10px;
+  }
+
+  &__cover {
+    position: absolute;
+    bottom: 4px;
+    left: 4px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 0.7rem;
   }
 
   &__remove {
@@ -98,7 +120,6 @@ ion-content {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px 0;
   font-size: 0.95rem;
 }
 
@@ -110,14 +131,35 @@ ion-content {
   color: var(--ion-color-danger);
 }
 
-.submit__catalogue-error {
+.submit__catalogue-error,
+.submit__api-error {
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 8px 0;
 }
 
+.submit__declaration::part(label) {
+  white-space: normal;
+}
+
 .submit__missing {
   display: block;
   margin-top: 12px;
+}
+
+.submit__publishing {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: #0007;
+}
+
+.submit__publishing-card {
+  display: grid;
+  gap: 12px;
+  padding: 20px;
+  background: var(--ion-background-color);
 }

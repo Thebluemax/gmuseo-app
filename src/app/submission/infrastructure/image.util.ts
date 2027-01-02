@@ -1,32 +1,34 @@
+import { PhotoReductionError } from '../domain/models/submission.model';
+
 /**
- * Downscale + re-encode an image so uploads stay well under server limits
- * (raw camera photos are several MB → 413). Returns the original blob if the
- * browser can't decode/encode it.
+ * Downscale + re-encode an image before upload (raw camera photos are several
+ * MB). Throws `PhotoReductionError` if the browser cannot decode or encode it:
+ * the original is never handed back, because it must not be sent.
  */
 export async function compressImage(
   file: Blob,
-  maxDim = 1600,
+  maxDim = 2048,
   quality = 0.8
 ): Promise<Blob> {
+  let bitmap: ImageBitmap | undefined;
   try {
-    const bitmap = await createImageBitmap(file);
+    bitmap = await createImageBitmap(file);
     const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-    const width = Math.round(bitmap.width * scale);
-    const height = Math.round(bitmap.height * scale);
-
     const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
     const ctx = canvas.getContext('2d');
-    if (!ctx) return file;
-    ctx.drawImage(bitmap, 0, 0, width, height);
-    bitmap.close?.();
+    if (!ctx) throw new PhotoReductionError();
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
 
     const blob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob(resolve, 'image/jpeg', quality)
     );
-    return blob ?? file;
+    if (!blob) throw new PhotoReductionError();
+    return blob;
   } catch {
-    return file;
+    throw new PhotoReductionError();
+  } finally {
+    bitmap?.close?.();
   }
 }
